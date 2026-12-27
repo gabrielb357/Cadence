@@ -30,6 +30,18 @@ int main() {
     log.pulse(1, 3, 450, 900);
     log.pulse(2, 3, 900, 900);
     assert(log.waiting && !log.flash);
+    assert(pointerArt::completionPhase(900, log.finalAt)==0.f);
+    assert(pointerArt::completionPhase(1319, log.finalAt)>0.f);
+    assert(pointerArt::completionPhase(1320, log.finalAt)<0.f);
+    combat::Sequence incomplete;
+    incomplete.pulse(0,3,100,900);
+    incomplete.pulse(2,3,500,900);
+    assert(!incomplete.finalAt);
+    incomplete.pulse(0,3,1000,900);
+    incomplete.pulse(1,3,2200,900);
+    incomplete.pulse(2,3,2300,900);
+    assert(!incomplete.finalAt);
+    puts("PASS: full ordered cast chain, ring lifetime, missing and expired steps");
     log.pulse(0, 3, 1100, 900);
     log.landed(1200);
     log.landed(1230);
@@ -41,7 +53,116 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-047.bin";
+    path = folder / "settings-050.bin";
+    if (fs::exists("installed047.bin")) {
+        fs::copy_file("installed047.bin",folder/"settings-047.bin");
+        restoreDefault();
+        Setup047 old{};
+        ifstream("installed047.bin",ios::binary).read((char*)&old,sizeof old);
+        assert(!memcmp(&old,&cfg,sizeof old) && cfg.cursor.display==0);
+        cfg.cursor.display=1;
+        cfg.cursor.profession=9;
+        assert(save());
+        cfg={};restoreDefault();
+        assert(cfg.cursor.profession==9 && cfg.cursor.display==1);
+        cfg.cursor.profession=10;assert(!valid(cfg));cfg={};
+        fs::remove(path);fs::remove(folder/"settings-047.bin");
+        puts("PASS: actual 0.4.7 settings, separate 0.5.0 settings and cursor defaults");
+    }
+    {
+        namespace n=pointerArt::native;
+        SharedUI testUI{};
+        testUI.tick=1;env.mumble=&testUI;
+        const int expected[]={0,0,1,5,3,4,6,7,8,2};
+        for(int i=1;i<=9;i++){
+            swprintf_s(testUI.identity,L"{\"name\":\"a\", \"profession\": %d, \"spec\": 1}",i);
+            assert(pointerArt::profession()==i && pointerArt::sheet[i]==expected[i]);
+        }
+        env={};
+        assert(pointerArt::rowFor(-1,3,false)==0 && pointerArt::rowFor(-1,3,true)==1);
+        for(int k=0;k<3;k++)assert(pointerArt::rowFor(k,3,true)==2+k);
+        cfg.cursor.display=1;
+        cfg.cursor.oldMenus=1;cfg.cursor.oldNative=0;
+        env.hidden=true;placement=true;
+        assert(pointerArt::allowed());
+        env.hidden=false;placement=false;
+        env.combatKnown=true;
+        linkState.sample.connected=linkState.sample.target=linkState.sample.ready=true;
+        linkState.sample.visible=1;
+        assert(pointerArt::targetReady(-1) && !pointerArt::targetReady(0));
+        linkState.sample.range=true;assert(!pointerArt::targetReady(-1));
+        linkState.sample.range=false;linkState.sample.target=false;assert(!pointerArt::targetReady(-1));
+        linkState.sample.target=true;env.inCombat=true;assert(!pointerArt::targetReady(-1));
+        env={};cfg={};linkState={};
+        assert(!pointerArt::allowed());
+        if(fs::exists("installed051.bin")){
+            Setup current{};
+            assert(readSetup("installed051.bin",current));
+            assert(atomicWrite("copy051.bin",&current,sizeof current));
+            Setup check{};
+            assert(readSetup("copy051.bin",check) && same(check,current));
+        }
+        puts("PASS: independent cursor visibility, current settings and target range gates");
+        for(int i=0;i<864;i++){
+            HCURSOR handle=n::create(i,70);
+            assert(handle);
+            ICONINFO info{};
+            assert(GetIconInfo(handle,&info)&&!info.fIcon&&info.xHotspot==8&&info.yHotspot==8);
+            DeleteObject(info.hbmColor);DeleteObject(info.hbmMask);
+            assert(DestroyCursor(handle));
+        }
+        for(int sz:{32,48,56,64,80,96,144}){
+            auto handle=n::create(0,sz);
+            ICONINFO info{};
+            assert(handle && GetIconInfo(handle,&info));
+            BITMAP b{};
+            assert(GetObject(info.hbmColor,sizeof b,&b));
+            int px=(sz*88+35)/70;
+            printf("Native size %d bitmap %ld hotspot %lu\n",sz,b.bmWidth,info.xHotspot);
+            assert(b.bmWidth==px && abs(int(info.xHotspot)-px/11.f)<=1 && info.xHotspot==info.yHotspot);
+            DeleteObject(info.hbmColor);DeleteObject(info.hbmMask);
+            DestroyCursor(handle);
+        }
+        HWND wnd=CreateWindowExW(0,L"STATIC",L"Cadence native cursor test",0,0,0,64,64,HWND_MESSAGE,nullptr,nullptr,nullptr);
+        assert(wnd);
+        auto prev=SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));
+        auto arrow=GetCursor();
+        n::window=wnd;n::registered=true;n::refresh=RegisterWindowMessageW(L"CadenceTestRefresh");
+        for(int i=0;i<140;i++){
+            n::update(i,64,100+i,GetCursor());
+            assert(n::apply()&&GetCursor()==n::wanted);
+        }
+        // Simulate the game setting its stock pointer after Nexus forwards movement.
+        MSG msg{};
+        while(PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE)) {}
+        n::deadline=GetTickCount64()+10000;
+        for(int i=0;i<400;i++)
+            assert(n::callback(wnd,WM_MOUSEMOVE,0,0)==WM_MOUSEMOVE);
+        assert(n::moves==400 && n::movePending);
+        SetCursor(arrow);
+        assert(PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE) && msg.wParam==1);
+        assert(!PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE));
+        assert(n::recheck(true) && GetCursor()==n::wanted && n::repairs==1);
+        n::movePending=false;
+        auto activeCursor=GetCursor();
+        for(UINT event : {WM_RBUTTONDOWN,WM_MOUSEMOVE,WM_CAPTURECHANGED,WM_RBUTTONUP,
+                          WM_LBUTTONDOWN,WM_MOUSEMOVE,WM_LBUTTONUP}){
+            assert(n::callback(wnd,event,MK_RBUTTON,0)==event);
+            assert(n::movePending && n::wanted==activeCursor && GetCursor()==activeCursor);
+        }
+        SetCursor(nullptr);
+        assert(!n::recheck(true) && !GetCursor() && n::wanted==activeCursor);
+        SetCursor(arrow);
+        assert(n::recheck(true) && GetCursor()==activeCursor);
+        n::update(139,64,GetTickCount64(),arrow);
+        assert(n::apply());
+        puts("PASS: 400 mouse moves forwarded, one deferred check, camera drag, hidden cursor and camera return");
+        assert(n::callback(wnd,WM_KILLFOCUS,0,0)==WM_KILLFOCUS && GetCursor()==arrow);
+        n::update(50,64,250,arrow);assert(n::apply());
+        SetCursor(nullptr);n::restore();assert(!GetCursor());
+        SetCursor(prev);n::registered=false;n::stop();DestroyWindow(wnd);
+        puts("PASS: profession mapping, stages, 864 native frames, hotspot, cache eviction, restore and camera hide");
+    }
     if (fs::exists("installed046.bin")) {
         fs::copy_file("installed046.bin", folder / "settings-045.bin");
         restoreDefault();
@@ -144,10 +265,17 @@ int main() {
         observeFrame(f, f.when + 5, 3, 0, 0);
     }
     assert(session.waiting && !session.flash);
+    assert(session.finalAt==1100 && pointerArt::completionPhase(1100, session.finalAt)==0);
+    cfg.cursor.confirm=0;
+    assert(pointerArt::completionPhase(1100, session.finalAt)<0);
+    cfg.cursor.confirm=1;
     observeFrame({}, 1200, 3, 1200, 5728);
     assert(!session.flash);
     observeFrame({}, 1250, 3, 1250, 51645);
     assert(session.flash == 1250);
+    assert(session.finalAt==1100);
+    clearLive();
+    assert(!session.finalAt);
     ImGui::CreateContext();
     auto &io = ImGui::GetIO();
     io.DisplaySize = {1920, 1080};
@@ -305,6 +433,16 @@ int main() {
     for (int c : {73, 81, 122, 123, 124})
         list->AddRect({6, 6}, {10, 10}, IM_COL32(37, 181, c, 10));
     auto valid = linkpack::read(*list);
+    for(unsigned id=1;id<=9;++id){
+        int before=list->VtxBuffer.Size;
+        pointerArt::ring(list,{80,80},64,id,0);
+        auto rgb=pointerArt::accent[id];
+        auto expected=IM_COL32(rgb>>16,(rgb>>8)&255,rgb&255,255);
+        bool found=false;
+        for(int i=before;i<list->VtxBuffer.Size;i++)found|=list->VtxBuffer[i].col==expected;
+        assert(found);
+    }
+    puts("PASS: profession-colored ring vertices on all nine cursor designs");
     assert(valid.eligible() && valid.swapReady && !valid.swapCooling);
     auto absent = valid;
     absent.target = false;
@@ -329,7 +467,7 @@ int main() {
     for (int i = 0; i < 3; i++)
         paint(list, {66, 66}, i, 0, 3, 70, 1300, false);
     ImGui::Begin("Studio");
-    for (auto title : {"Combat feedback", "Target ready", "Visibility", "Settings", "Crystal preview",
+    for (auto title : {"Combat feedback", "Crystal target ready", "Crystal visibility", "Crystal position", "Profession cursor", "Settings", "Crystal preview",
                        "Live tracking", "Attack animation", "Movement and effects"})
         ImGui::GetStateStorage()->SetInt(GetID(title), 1);
     options();

@@ -12,3 +12,6 @@ mock/
 feature-mock/
 Releases/
 .vs/
+/source/Cursors.png
+/source/Native.cursors
+/source/Cursors.res

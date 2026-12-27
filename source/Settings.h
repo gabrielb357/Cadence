@@ -14,9 +14,17 @@ struct Setup046 : Setup041 {
     ReadyStyle ready;
 };
 static_assert(sizeof(Setup046) == 344);
-struct Setup : Setup046 {
+struct Setup047 : Setup046 {
     int showIcon = 1;
 };
+static_assert(sizeof(Setup047)==348);
+// Retired overlay and menu flags are reserved for binary compatibility with 0.5.0.
+struct CursorPrefs {
+    int display=0, profession=0, size=64, opacity=100, glow=35, outline=1, motion=100;
+    int combat=1, attacks=1, confirm=1, oldMenus=1, offset=0, oldNative=1;
+};
+struct Setup : Setup047 { CursorPrefs cursor; };
+static_assert(sizeof(Setup)==400);
 Setup cfg;
 bool saved = false;
 fs::path folder;
@@ -51,6 +59,12 @@ bool valid(const Setup &c) {
         return false;
     if (c.showIcon < 0 || c.showIcon > 1)
         return false;
+    auto &p=c.cursor;
+    if(p.display<0 || p.display>2 || p.profession<0 || p.profession>9 ||
+       p.size<32 || p.size>144 || p.opacity<15 || p.opacity>100 ||
+       p.glow<0 || p.glow>100 || p.outline<0 || p.outline>4 ||
+       p.motion<0 || p.motion>200 || p.offset<0 || p.offset>96) return false;
+    for(int k : {p.combat,p.attacks,p.confirm,p.oldMenus,p.oldNative}) if(k<0 || k>1) return false;
     auto &r = c.ready;
     if (r.enabled < 0 || r.enabled > 1 || r.opacity < 1 || r.opacity > 100 || r.size < 24 || r.size > 180)
         return false;
@@ -108,7 +122,7 @@ bool read040(const fs::path &file, Setup &out) {
     return true;
 }
 void restoreDefault() {
-    if (readSetup(path, cfg) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
+    if (readSetup(path, cfg) || readSetup(folder / "settings-047.bin", cfg, sizeof(Setup047)) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
         return;
     if (!readSetup(folder / "settings-041.bin", cfg, sizeof(Setup041)) &&
         !read040(folder / "default-040.bin", cfg) &&

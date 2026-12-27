@@ -61,7 +61,7 @@ void clearLive() {
     previousWhen = 0;
     previousStage = -1;
     session.cancel(false, 0);
-    session.flash = session.fracture = 0;
+    session.finalAt = session.flash = session.fracture = 0;
 }
 void refreshLive(ULONGLONG now) {
     env.refresh(now);

@@ -1,4 +1,5 @@
 #include <Nexus.h>
+#include <dxgi.h>
 #include <rtapi/RTAPI.h>
 #include <imgui.h>
 #include <algorithm>
@@ -322,7 +323,9 @@ void place(ULONGLONG now) {
 void paint(ImDrawList *, ImVec2, int, int, int, float, ULONGLONG, bool, bool idleLive = false,
            bool ready = false);
 #include "Toolbar.h"
+#include "Cursor.h"
 void render() {
+    pointerArt::Frame cursorFrame;
     toolbar::draw();
     auto now = GetTickCount64();
     refreshLive(now);
@@ -331,6 +334,8 @@ void render() {
     colorReport.update(peace, linkState.sample, now);
     if (placement)
         place(now);
+    if (placement || (mode == Live && env.hidden))
+        pointerArt::draw(now, -1, cfg.count);
     if (!cfg.enabled || (mode == Live && env.hidden))
         return;
 
@@ -352,6 +357,10 @@ void render() {
         report(s, snap, now);
         count = cfg.custom && !usingLink() ? cfg.count : 3;
         observeFrame(snap, now, count, hit, finisher);
+        bool active = snap.stage >= 0 && now >= snap.when && now - snap.when <= cfg.ttl;
+        pointerArt::draw(now, active ? snap.stage : -1, count);
+        if (cfg.cursor.display == 1)
+            return;
         resting = (cfg.fx.recoil && session.fracture && now - session.fracture < cfg.recover) ||
                   (env.swapTime && now - env.swapTime < 350) ||
                   (cfg.fx.confirm && session.flash && now - session.flash < 360);
@@ -374,6 +383,11 @@ void render() {
     else if (mode == Broken && now - start >= cfg.recover) {
         mode = Idle;
         selectStage(0, now);
+    }
+    if (mode != Live && !placement) {
+        pointerArt::draw(now, mode == Idle || mode == Broken ? -1 : stage, count);
+        if (cfg.cursor.display == 1)
+            return;
     }
     paint(GetBackgroundDrawList(), {}, stage, prior, count, float(now - start), now, false);
 }
@@ -513,10 +527,11 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  Liquid Crystal  /  0.4.7");
+    TextUnformatted("Cadence  /  Liquid Crystal  /  0.5.4");
     studio();
     auto before = cfg;
-    Checkbox("Show crystal", &cfg.enabled);
+    Checkbox("Enable Cadence", &cfg.enabled);
+    pointerArt::optionsPanel();
     if (Button("Live")) {
         placement = false;
         mode = Live;
@@ -543,7 +558,7 @@ void options() {
         if (mode != Live)
             TextUnformatted("Select Live to monitor Cadence Link.");
         else if (!cfg.enabled)
-            TextUnformatted("Enable Show crystal to monitor Cadence Link.");
+            TextUnformatted("Enable Cadence to monitor Cadence Link.");
         else if (linkState.sample.connected) {
             Text("Cadence Link connected | Last stage: %u | Triggers: %u", linkState.last, linkState.pulses);
             TextUnformatted(linkState.sample.pending   ? "Queued or casting"
@@ -583,17 +598,19 @@ void options() {
         SameLine();
         TextUnformatted("Saved");
     }
-    bool follow = cfg.follow != 0;
-    if (Checkbox("Follow mouse cursor", &follow))
-        cfg.follow = follow;
-    if (cfg.follow) {
-        SliderInt("Cursor X", &cfg.dx, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
-        SliderInt("Cursor Y", &cfg.dy, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
-    } else {
-        SliderInt("Horizontal offset", &cfg.x, -int(GetIO().DisplaySize.x / 2),
-                  int(GetIO().DisplaySize.x / 2), "%d px", ImGuiSliderFlags_AlwaysClamp);
-        SliderInt("Vertical offset", &cfg.y, -int(GetIO().DisplaySize.y / 2), int(GetIO().DisplaySize.y / 2),
-                  "%d px", ImGuiSliderFlags_AlwaysClamp);
+    if (CollapsingHeader("Crystal position")) {
+        bool follow = cfg.follow != 0;
+        if (Checkbox("Crystal follows mouse", &follow))
+            cfg.follow = follow;
+        if (cfg.follow) {
+            SliderInt("Crystal X offset", &cfg.dx, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
+            SliderInt("Crystal Y offset", &cfg.dy, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
+        } else {
+            SliderInt("Horizontal offset", &cfg.x, -int(GetIO().DisplaySize.x / 2),
+                      int(GetIO().DisplaySize.x / 2), "%d px", ImGuiSliderFlags_AlwaysClamp);
+            SliderInt("Vertical offset", &cfg.y, -int(GetIO().DisplaySize.y / 2), int(GetIO().DisplaySize.y / 2),
+                      "%d px", ImGuiSliderFlags_AlwaysClamp);
+        }
     }
     auto slide = [](const char *s, int &n, int lo, int hi) {
         return SliderInt(s, &n, lo, hi, "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -685,6 +702,7 @@ void options() {
 }
 void load(AddonAPI_t *a) {
     api = a;
+    pointerArt::reset();
     SetCurrentContext((ImGuiContext *)a->ImguiContext);
     SetAllocatorFunctions((void *(*)(size_t, void *))a->ImguiMalloc, (void (*)(void *, void *))a->ImguiFree);
     linkState = {};
@@ -720,7 +738,7 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-047.bin";
+        path = folder / "settings-050.bin";
         restoreDefault();
         repair(true);
     }
@@ -728,6 +746,7 @@ void load(AddonAPI_t *a) {
         a->Events_Subscribe(sub.name, sub.cb);
     if (a->Events_RaiseNotification)
         a->Events_RaiseNotification("EV_REPLAY_ARCDPS_SELF_JOIN");
+    pointerArt::native::start();
     toolbar::start();
     a->GUI_Register(RT_PostRender, sampleLink);
     a->GUI_Register(RT_Render, render);
@@ -739,7 +758,9 @@ void unload() {
     api->GUI_Deregister(sampleLink);
     api->GUI_Deregister(render);
     api->GUI_Deregister(options);
+    pointerArt::native::stop();
     toolbar::stop();
+    pointerArt::reset();
     if (dirty && cfg.fx.autosave)
         save();
     SetCurrentContext(nullptr);
@@ -748,10 +769,10 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 4, 7, 0},
-        "Gabe",     "Liquid Crystal auto-attack HUD. Reffect, RTAPI and ArcDPS skill tracking.",
+        "Cadence",  {0, 5, 4, 0},
+        "Gabe",     "Auto-attack crystal and animated profession cursors.",
         load,       unload,
-        AF_None,    UP_None,
-        nullptr};
+        AF_None,    UP_GitHub,
+        "https://github.com/gabrielb357/Cadence"};
     return &def;
 }

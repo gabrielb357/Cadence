@@ -18,6 +18,10 @@ int main() {
     auto get = (AddonDefinition_t * (*)()) GetProcAddress(h, "GetAddonDef");
     assert(get);
     auto d = get();
+    assert(d && d->Signature == 0x43414437 && d->Provider == UP_GitHub);
+    assert(d->UpdateLink && std::string(d->UpdateLink) == "https://github.com/gabrielb357/Cadence");
+    assert(d->Version.Major == 0 && d->Version.Minor == 5 && d->Version.Build == 4 && !d->Version.Revision);
+    puts("PASS: v0.5.4 DLL signature, version and Nexus GitHub updater metadata");
     AddonAPI_t a{};
     a.ImguiContext = ImGui::CreateContext();
     a.ImguiMalloc = (void *)+[](size_t n, void *) { return malloc(n); };

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cadence | Auto-attack study</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 32% 0,#1b2434,transparent 68%),#090d14;color:#f5ebdb;font:14px system-ui,sans-serif;margin:0;--accent:#61ccff;color-scheme:dark}main{max-width:1200px;margin:auto;padding:26px 3%}header,.row,footer,.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{margin-bottom:22px}small{font-size:11px;text-transform:uppercase;letter-spacing:2px;color:#dab884;font-weight:600}h1,h2{font:normal 36px Georgia;margin:4px 0}h2{font-size:29px}button,select{cursor:pointer;color:#bbc4d4;background:#151c29;border:1px solid #364054;border-radius:6px;font:inherit;padding:8px 13px}button:hover,select:hover{border-color:#ac926c}button[aria-pressed=true]{background:#312924;color:#ffe4ad;border-color:#d3ae6f}.switch{gap:4px}article{display:grid;grid-template-columns:1fr 1.05fr;gap:16px}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}nav button{padding:6px 0 10px;font:17px Georgia;background:#101722;position:relative;overflow:hidden}nav button[aria-pressed=true]{border-color:var(--accent);color:white;background:#192334}nav button[aria-pressed=true]:before{content:'◆';color:var(--accent);font-size:11px;position:absolute;left:10px;top:8px}canvas{display:block;width:100%}nav canvas{height:clamp(80px,11vh,118px)}section,aside{border:1px solid #333d4e;border-radius:9px;background:#111824;overflow:hidden}aside{display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 35%,#202a3d,#0b101a 78%);text-align:center;padding:16px}#hero{height:200px;flex:1}aside small,output{color:var(--accent)}p,footer,span{color:#afbaca;font-size:13px;line-height:1.5}p{margin:4px 0 0;min-height:40px}section{margin:16px 0}.row{padding:10px 16px}.row div,label{display:flex;gap:10px;align-items:center}input{accent-color:var(--accent);width:115px}#field{height:clamp(185px,25vh,340px);touch-action:none;cursor:none}#field:fullscreen{height:100vh}output{min-width:46px}#stage{font-size:12px;letter-spacing:1px}footer{font-size:12px}@media(max-width:780px){article{grid-template-columns:1fr}nav canvas{height:64px}nav button{font-size:14px}#hero{height:135px;flex:none}main{padding:14px}h1{font-size:27px}p{min-height:0}aside{padding:10px}.row{padding:10px}header{margin-bottom:12px}#stage{display:none}}
+#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#strip button{font:600 12px system-ui;padding:0 0 6px}#strip canvas{height:84px}#hero{height:132px}#strip button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:#151f31}p{margin-bottom:5px}#mode{height:20px}aside{min-width:0}#strip button{min-width:0}nav button{min-width:0}@media(max-width:780px){#strip canvas{height:64px}#hero{height:110px}}</style>
+<main><header><div><small>Cadence &nbsp; / &nbsp; Nine professions</small><h1>Auto-attack chains</h1></div><div class="switch"><button id="rest">Ready</button><button id="a1">AA 1</button><button id="a2">AA 2</button><button id="a3">AA 3</button><button id="auto">Loop</button></div></header>
+<article><nav aria-label="Profession"></nav><aside><small id="mode"></small><canvas id="hero"></canvas><h2></h2><p></p><div id="strip"><button onclick="hold(1)"><canvas></canvas>AA 1</button><button onclick="hold(2)"><canvas></canvas>AA 2</button><button onclick="hold(3)"><canvas></canvas>AA 3</button></div></aside></article>
+<section><div class="row"><div><small>Aim test</small><span id="stage"></span></div><div><select id="scene" aria-label="Background"><option>Spellstorm</option><option>Snowfield</option><option selected>Midnight</option></select><button id="full">Full screen</button></div></div>
+<canvas id="field"></canvas><div class="row"><label>Size<input id="size" type="range" min="28" max="144" value="56"><output></output></label><label>Glow<input id="glow" type="range" min="0" max="2" step=".05" value="1"></label><label>Speed<input type="range" min=".25" max="2" step=".05" value="1" id="speed"></label><button id="pause">Pause motion</button></div></section>
+<footer><span>Click in the field to advance · Space to loop or hold · 0–3 to select a cast</span><span>Simulated three-cast chain · Green ring on simulated final hit</span></footer></main>
+<script>
+const $=s=>document.querySelector(s),field=$('#field'),{sin,cos,PI}=Math
+const specs=[
+['Guardian','Dawnward','#58cbff',198,'A pair of silver wings opens around the sapphire.','The wings fold in and the sapphire keeps a quiet glow.'],
+['Warrior','Lionheart','#ffbf34',40,'Three gold armor plates slide apart and glow along the grip.','The plates lock together over the grip.'],
+['Revenant','Riftblade','#ff525a',355,'A crimson rift opens between the two halves of the blade.','The split blade closes around a thin red seam.'],
+['Ranger','Briar','#a4e555',88,'Two leaf blades unfurl and a glint runs along the vine.','The leaves tuck back against the wooden shaft.'],
+['Thief','Nightshade','#fa7797',345,'A second edge slips out of the shadow of the dagger.','The shadow edge recedes into the dagger.'],
+['Engineer','Clockwork','#ffa953',29,'The brass gear turns and its center burns amber.','The gear stops and the pilot light dims.'],
+['Elementalist','Wildfire','#ff6850',12,'Three tongues of flame rise from the copper ridge.','The flames shrink to glowing embers.'],
+['Mesmer','Eclipse','#d789ff',280,'Three violet mirror shards separate and drift around the blade.','The mirror shards settle against the blade.'],
+['Necromancer','Gravebloom','#48f1b1',157,'Spectral wisps rise between the bone hooks.','The wisps fade and the hooks curl inward.']]
+const colors=specs.map(d=>d[2])
+const notes=['Three pairs of wing feathers light up from the core outward.','The armor plates charge one at a time down the grip.','Three floating fragments form along the rift.','The upper leaf, lower leaf and central bud light in sequence.','Three ruby cuts appear along the shadow blade.','Three amber lamps ignite around the brass gear.','Each cast kindles another flame along the ridge.','The mirror shards light up clockwise.','Each cast summons a new wisp above the bone hooks.']
+let selected=0,stage=0,paused=false,time=0,last=0,mouse=null,ping=null,mix=1,hit=0,loop=true
+const strip=[...document.querySelectorAll('#strip button')]
+function label(){let d=specs[selected],s=stage?'AA '+stage+' / 3':'Ready';$('#mode').textContent=d[0]+'  /  '+s;$('h2').textContent=d[1];$('p').textContent=notes[selected];$('#stage').textContent=(loop?'Looping':'Held')+' · '+s;['rest','a1','a2','a3','auto'].forEach((id,k)=>$('#'+id).setAttribute('aria-pressed',k===4?loop:k===stage));strip.forEach((b,k)=>b.setAttribute('aria-pressed',stage===k+1))}
+function select(i){selected=i;document.body.style.setProperty('--accent',colors[i]);cards.forEach((b,j)=>b.setAttribute('aria-pressed',i==j));label()}
+const cards=specs.map((d,i)=>{let e=document.createElement('button');e.innerHTML='<canvas></canvas>'+d[0];e.onclick=()=>select(i);$('nav').append(e);return e})
+function cast(n){stage=n;hit=time;label()}
+function hold(n){loop=false;cast(n)}
+;['rest','a1','a2','a3'].forEach((id,k)=>$('#'+id).onclick=()=>hold(k))
+$('#auto').onclick=()=>{loop=!loop;if(loop){pause(false);cast(stage||1)}else label()}
+function pause(v){paused=v;$('#pause').textContent=paused?'Resume motion':'Pause motion'}
+$('#pause').onclick=()=>pause(!paused)
+$('#full').onclick=()=>field.requestFullscreen()
+onkeydown=e=>{if(e.target.matches('select,input'))return;if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();$('#auto').click()}if(/^[0-3]$/.test(e.key))hold(+e.key)}
+select(0)
+function point(e){let r=field.getBoundingClientRect();mouse=[e.clientX-r.left,e.clientY-r.top]}
+field.onpointermove=point;field.onpointerleave=()=>mouse=null
+field.onpointerdown=e=>{point(e);ping=[...mouse,time];hold(stage%3+1)}
+function surface(c){let w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio);if(c.width!=Math.round(w*d)||c.height!=Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}let g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+function path(g,p){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath()}
+function grad(g,x,y,u,v,...c){let a=g.createLinearGradient(x,y,u,v);c.forEach((s,i)=>a.addColorStop(i/(c.length-1),s));return a}
+function halo(g,x,y,r,c,a){if(r<=0)return;g.save();g.globalAlpha=a;let f=g.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,c);f.addColorStop(1,c+'00');g.fillStyle=f;g.fillRect(x-r,y-r,r*2,r*2);g.restore()}
+// Orthographic projection around the fixed tip. Each raised facet has its own surface normal.
+function draw(g,i,x,y,s,stage=active(),still=false,ready=false){
+g.save();g.translate(x,y);g.scale(s/100,s/100);g.lineJoin='round'
+let c=colors[i],m=mix,pulse=.5+.5*sin(time*3),beat=still?0:stage*Math.exp(-5*(time-hit))/3,power=+$('#glow').value*(.4+.6*m),a=.13*sin(time*1.8),b=.12*cos(time*2),sweep=sin(time*1.6)*32
+function project([x,y,z=0]){let q=y*cos(b)-z*sin(b);return [x*cos(a)+(y*sin(b)+z*cos(b))*sin(a),q]}
+function poly(p,f,stroke,width=1){path(g,p.map(project));g.fillStyle=f;g.fill();if(stroke){g.lineWidth=width;g.strokeStyle=stroke;g.stroke()}}
+function shine(p,r,m){let [x,y]=project(p);halo(g,x,y,r*power,c,m)}
+let metal=grad(g,-15+sweep,45,69+sweep,6,'#37394a','#f9e9cd','#8799ab','#ffffff','#565969','#e0cba6','#292838'),dark=grad(g,10,75,65,8,'#0a0913','#554762','#161526','#090c18','#938395'),ivory=grad(g,0,60,53,-4,'#4d3830','#e2c5a0','#fffbec','#8d725c','#fffcef')
+function gem(p,o,lit=true){
+poly(p,'#11121d','#060713',2.5)
+p.forEach((u,k)=>{let v=p[(k+1)%p.length],dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],h=o[2]-u[2],m=o[0]-u[0],n=o[1]-u[1],nx=dy*h-dz*n,ny=dz*m-dx*h,nz=dx*n-dy*m,l=(nx*sin(time*1.9)*.7-ny*.55+nz*.5)/Math.hypot(nx,ny,nz)
+let tint='hsl('+specs[i][3]+' '+(lit?96:19)+'% '+(lit?48+34*l:17+12*l)+'%)'
+poly([u,v,o],grad(g,u[0],u[1],o[0],o[1],lit?c:'#473f57',tint,lit?'#fffaff':'#63576b'),lit?'#ffffff78':'#897f9440',.45)})
+if(lit)shine(o,17+beat*8,.44)
+}
+
+let gold=grad(g,5,70,65,20,'#503223','#ffc65f','#926032','#fff2ad','#6c3524'),base=[metal,gold,dark,ivory,dark,gold,ivory,dark,ivory][i]
+let wide=[78,84,79,68,55,83,74,73,77][i],tip=[0,0,0],r=[wide,47,2],l=[14,80,2],mid=[34,46,10],tail=[64,98,2]
+function line(p,f,w){g.beginPath();p.map(project).forEach(([u,v],k)=>k?g.lineTo(u,v):g.moveTo(u,v));g.lineWidth=w;g.strokeStyle=f;g.stroke()}
+function plate(p,f){poly(p,f,'#060911',2.3);line(p.slice(0,3),'#fff4df',.8)}
+function shard(x,y,w,h,t,lit=true){let v=(u,v,z)=>[x+u*cos(t)-v*sin(t),y+v*cos(t)+u*sin(t),z];gem([v(-w,0,3),v(0,-h,5),v(w,0,3),v(0,h,4)],v(-w*.22,0,10),lit)}
+let body=[tip,r,[48,53],[70,91],tail,[32,62],l]
+if(i==4||i==2)body=[tip,r,[40,51],tail,[27,57],[12,70]]
+if(i==8)body=[tip,r,[59,62],[61,51],[43,54],tail,[27,60],[12,78],[9,56]]
+g.shadowBlur=s*.07;g.shadowColor='#000d';g.shadowOffsetY=s*.035
+poly(body,base,'#05080f',4);g.shadowBlur=g.shadowOffsetY=0
+poly(body,base,'#fff6dd',.95)
+poly([tip,r,mid],i==1||i==5?gold:metal,'#fff9e9',.9)
+poly([tip,mid,body.at(-1)],base,'#fff5d9',.8)
+poly([[6,10],[wide-11,45],mid,[17,65]],dark,'#11101c',1)
+line([[3,5],mid,[59,91]],'#fff4db',1.1)
+if(i==0){
+for(let k=2;k>=0;k--){let j=k*7,d=m*(11+2*pulse)
+plate([[37+j,49+j],[77+j+d*.6,38+j-d],[67+j,53+j],[49+j,59+j]],stage>k?c:metal)
+line([[48+j,52+j],[71+j,44+j-d*.45]],stage>k?"white":"#42465a",2)
+plate([[30+j,49+j],[9+j-d*.5,83+j],[26+j,76+j],[37+j,60+j]],stage>k?c:ivory);if(stage>k)shine([60+j,42+j],17,.8)}
+gem([[10,15,4],[56,43,4],[34,49,7],[20,63,4]],[29,39,15],ready)
+}else if(i==1){
+plate([[6,9],[70,44],[35,52],[20,68]],gold)
+gem([[15,22,4],[50,41,4],[34,47,7],[24,56,5]],[29,37,12])
+for(let k=0;k<3;k++){let X=33+k*7,Y=60+k*(10+m*3),d=4*m
+plate([[X-d,Y],[X+23+d,Y-11],[X+27+d,Y-3],[X+5-d,Y+10]],metal)
+line([[X+4,Y+3],[X+22,Y-5]],stage>k?c:'#3e2617',5);if(stage>k)shine([X+14,Y],17,.95)}
+}else if(i==2){
+let d=m*(7+2*pulse)
+poly([[9,13],[46+d,42],[36,48],[59,86],[27-d,44]],ready?c:"#302334")
+plate([[4,5],[wide,47],[48+d,42],[28,32]],dark)
+plate([[5,10],[28-d,45],[32,57],[13,69]],metal)
+line([[10,14],[36,43],[31,48],[56,81]],ready?'#fff2de':'#85696b',1.6)
+if(ready)shine([34,44],25,.85);for(let k=0;k<stage;k++)shard(58+d+k*6,57+k*12,12,5,-.46)
+}else if(i==3){
+line([[14,23],[35,49],[58,92]],'#503320',8)
+for(let k=0;k<2;k++){let d=m*(15+2*sin(time*2+k)),X=41+k*10,Y=55+k*14
+let p=k?[[X,Y],[28-d,72],[19-d,95],[45,86]]:[[X,Y],[57,39-d],[85,40-d],[68,57]]
+plate(p,gold);gem(p.map(q=>[...q,3]),k?[33-d*.4,78,12]:[61,46-d*.55,12],stage>k)}
+let u=time%1;shine([22+36*u,32+58*u],14,m);shard(27,36,17,7,1,ready||stage==3)
+}else if(i==4){
+let d=m*(11+3*pulse)
+plate([[6,10],[52,47],[35,42],[21,55]],metal)
+plate([[9,14],[29,44],[13,67]],dark)
+plate([[28+d,25],[55+d*1.5,48],[41+d,50],[58+d,80],[35+d,57]],dark)
+line([[31+d,30],[47+d,46],[41+d,50],[55+d,76]],c,2.5)
+shard(29,41,13,5,1.03,ready);shine([45+d,49],16,m);for(let k=0;k<stage;k++)shard(42+k*7,55+k*12,14,4,-.53)
+}else if(i==5){
+plate([[9,15],[71,44],[37,54],[20,67]],metal)
+for(let j=0;j<3;j++)line([[40+j*6,65+j*9],[54+j*6,57+j*9]],'#523822',4)
+let ring=(n,R,z)=>Array.from({length:n},(_,j)=>{let t=j*2*PI/n+gear,r=R*(n==40&&j%4<2?1.23:1);return[44+r*cos(t),48+r*sin(t),z]})
+poly(ring(40,22,5),gold,'#25180b',2);poly(ring(24,16,6),dark,'#fff7c3',1)
+for(let k=0;k<3;k++){let t=gear+k*PI/3;line([[44-14*cos(t),48-14*sin(t)],[44+14*cos(t),48+14*sin(t)]],gold,4)}
+shard(44,48,10,10,gear,ready);if(ready)shine([44,48],27,.8);for(let k=0;k<3;k++){let t=k*PI/3-PI/2;shard(44+25*cos(t),48+25*sin(t),7,6,t,stage>k)}
+}else if(i==6){
+plate([[3,5],[65,46],[35,40],[16,75]],gold)
+for(let k=2;k>=0;k--){let X=32+13*k,Y=51+12*k,d=+(stage>k)*(24+6*sin(time*5+k)),f=m*5*sin(time*4+k)
+gem([[X,Y,4],[X+14+f,Y-12-d,7],[X+13,Y-11,5],[X+19,Y-16,3],[X+14,Y+3,4]],[X+9,Y-5,13],stage>k);if(stage>k)shine([X+8,Y-6],19,m*.75)}
+}else if(i==7){
+poly([[8,12],[62,44],[37,51],[54,83],[28,58],[16,69]],ready?grad(g,10,12,39,61,'#583169','#da96ff','#672496'):dark,'#c8a8ed',1)
+for(let k=0;k<3;k++){let t=-1.95+k*.69+m*.1*sin(time*2)+beat*.13,r=38+12*m+m*2*sin(time*2+k)
+let pt=(u,d,z)=>[42+d*cos(t+u),55+d*sin(t+u),z]
+gem([pt(0,r,4),pt(.29,r+4,6),pt(.62,r,4),pt(.35,r-8,4)],pt(.32,r,13),stage>k)}
+}else{
+let d=9*m
+plate([[7,12],[46,32],[74+d,35-d],[63,54],[62,43],[40,45]],ivory)
+plate([[10,20],[25,58],[13-d,83],[5,61],[13,66]],ivory)
+shard(33,43,20,10,1,ready)
+for(let k=0;k<3;k++){if(k>=stage)continue;let u=time*3+k,X=48+16*k+3*sin(u),Y=56-8*k+6*cos(u)
+g.globalAlpha=.95;shine([X,Y],20,.95);shard(X,Y,12,5,-1.2);g.globalAlpha=1}
+}
+if(ready)shine([32,40],48,.44+.14*pulse)
+shine([34,45],32,m*(.16+.12*pulse)+beat*.5)
+let f=(time-hit-.38)/.4
+if(!still&&stage===3&&f>=0&&f<1){g.globalAlpha=1-f;g.beginPath();g.arc(45,50,47+f*15,0,2*PI);g.strokeStyle='#71ffac';g.lineWidth=2.6;g.stroke()}
+g.restore()}
+function backdrop(g,w,h){
+let mode=$('#scene').selectedIndex
+g.fillStyle=mode==1?grad(g,0,0,w,h,'#b9d6ef','#fff9e8','#cad7de'):grad(g,0,0,w,h,'#0c1626','#242338','#07101b');g.fillRect(0,0,w,h)
+if(mode==0){
+g.save();g.globalCompositeOperation='lighter'
+for(let k=0;k<7;k++){let x=w*(.12+k*.14+.043*sin(time+k)),y=h*(.52+.25*cos(time*.8+k*5)),c=['#d18132','#7134e1','#168fbc'][k%3]
+halo(g,x,y,h*.74,c,.6)
+g.save();g.translate(x,y);g.rotate(.4*sin(time*.5+k*4));g.scale(1,.42)
+for(let j=0;j<4;j++){g.beginPath();g.arc(0,0,h*(.46+j*.05),time+k+j*.6,time+k+j*.6+4.7);g.lineWidth=j==1?2:.7;g.strokeStyle=c;g.stroke()}
+g.restore()
+for(let j=0;j<8;j++){let r=j*23.4+k+time*.21;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+sin(r)*120,y-95,x+cos(r)*230,y+sin(r)*170);g.strokeStyle=grad(g,x,y,x+cos(r)*230,y+sin(r)*170,'#fff5da',c+'82',c+'00');g.lineWidth=j%3+.6;g.stroke()}
+halo(g,x,y,46,'#fff2ce',.9)}
+g.restore()}
+for(let j=0;j<180;j++){let x=(j*193.7+10*time)%w,y=h-((j*74.6+time*(9+j%40))%h);g.fillStyle=mode==1?'#7095b344':'#fff3d699';g.fillRect(x,y,1+j%3,1+j%3)}
+}
+
+function active(){return stage}
+let gear=0
+function frame(now){
+let dt=paused?0:Math.min(.06,(now-last)/1000)*$('#speed').value;last=now;time+=dt
+if(loop&&time-hit>=(stage===0?.48:.84))cast((stage+1)%4)
+gear+=dt*1.2
+strip.forEach((b,k)=>{let [g,w,h]=surface(b.firstChild),s=Math.min(w*.82,h*.83);draw(g,selected,w/2-s*.43,(h-s)/2,s,k+1,true)})
+function show(c,i){let [g,w,h]=surface(c),s=Math.min(w*.78,h*.82);halo(g,w/2,h/2,s*.95,colors[i],.06+mix*.09);draw(g,i,w/2-s*.43,(h-s)/2,s)}
+cards.forEach((e,i)=>show(e.firstChild,i));show($('#hero'),selected)
+let [g,w,h]=surface(field);backdrop(g,w,h)
+let x=w*.5,y=h*.46
+g.beginPath();g.arc(x,y,13,0,PI*2);g.strokeStyle='#0b0c19';g.lineWidth=4;g.stroke();g.strokeStyle='#fff1c9';g.lineWidth=1.7;g.stroke();g.fillStyle='#fff';g.fillRect(x-2,y-2,4,4)
+if(ping&&time-ping[2]<.4){g.beginPath();g.arc(ping[0],ping[1],4+(time-ping[2])*70,0,PI*2);g.stroke()}
+let s=+$('#size').value;draw(g,selected,...(mouse||[x,y]),s)
+requestAnimationFrame(frame)}
+
+$('#size').oninput=()=>$('output').value=$('#size').value+' px';$('#size').oninput()
+requestAnimationFrame(frame)
+</script></html>

@@ -52,14 +52,14 @@ void studio() {
                                 : linkState.sample.swapReady ? "ready"
                                                              : "-");
     }
-    if (CollapsingHeader("Visibility")) {
+    if (CollapsingHeader("Crystal visibility")) {
         toggle("Always show in combat", cfg.fx.keepCombat);
         toggle("Always show out of combat", cfg.fx.keepPeace);
         TextWrapped("The gray idle crystal and Target ready can be enabled separately.");
         toggle("Hide on mounts", cfg.fx.hideMount);
         toggle("Hide on map and outside gameplay", cfg.fx.hideMenus);
     }
-    if (CollapsingHeader("Target ready")) {
+    if (CollapsingHeader("Crystal target ready")) {
         PushID("ready");
         auto &r = cfg.ready;
         toggle("Show in range out of combat", r.enabled);
