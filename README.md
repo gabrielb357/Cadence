@@ -51,6 +51,6 @@ The script builds `Cadence.dll` and runs the mock Nexus and feature tests. Copy 
 
 ## Credits
 
-The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, RealTime API, ArcDPS integration and Dear ImGui. Third-party license notices are included in the release archive.
+The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, and Dear ImGui. Third-party license notices are included in the release archive.
 
 Cadence is an independent community overlay. It does not automate inputs. It is not affiliated with or endorsed by ArenaNet.
