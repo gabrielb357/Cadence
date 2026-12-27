@@ -1,0 +1,164 @@
+struct Extras {
+    int autosave = 1, hideMount = 1, hideMenus = 1, keepCombat = 0, keepPeace = 0;
+    int recoil = 1, expire = 1, range = 1, confirm = 1;
+};
+struct Setup : Preferences {
+    Extras fx;
+};
+Setup cfg;
+bool saved = false;
+fs::path folder;
+std::string message;
+constexpr char packData[] =
+#include "Pack.inc"
+    ;
+bool valid(const Setup &c) {
+    for (auto b : {&c.enabled, &c.number, &c.wave, &c.custom, &c.hits})
+        if (*(const unsigned char *)b > 1)
+            return false;
+    if (c.count < 1 || c.count > 5 || c.period < 200 || c.period > 1400 || c.size < 24 || c.size > 180 ||
+        c.ttl < 250 || c.ttl > 4000 || c.recover < 100 || c.waveMs < 100)
+        return false;
+    for (int k : {c.x, c.y, c.breath, c.hover, c.trail, c.tilt, c.burst, c.waveMs, c.recoil, c.recover})
+        if (k < -5000 || k > 5000)
+            return false;
+    if (c.trail < 0 || c.trail > 40 || c.recoil < 0 || c.recoil > 90 || c.burst < 0 || c.burst > 100)
+        return false;
+    for (auto &m : c.m) {
+        for (float v : m.rgb)
+            if (!(v >= 0 && v <= 1))
+                return false;
+        for (int k : {m.scale, m.morph, m.smooth, m.fade, m.pulse, m.duration})
+            if (k < 0 || k > 500)
+                return false;
+        if (m.scale < 50 || m.scale > 150 || m.duration < 50 || m.smooth > 100 || m.pulse > 40)
+            return false;
+    }
+    if (c.follow < 0 || c.follow > 1 || c.autoHits < 0 || c.autoHits > 2 || c.dx < -500 || c.dx > 500 ||
+        c.dy < -500 || c.dy > 500)
+        return false;
+    auto &x = c.fx;
+
+    for (int v : {x.autosave, x.hideMount, x.hideMenus, x.keepCombat, x.keepPeace, x.recoil, x.expire,
+                  x.range, x.confirm})
+        if (v < 0 || v > 1)
+            return false;
+    return true;
+}
+bool readSetup(const fs::path &file, Setup &out, size_t bytes = sizeof(Setup)) {
+    Setup val{};
+    std::ifstream in(file, std::ios::binary);
+    if (!in.read((char *)&val, bytes) || in.peek() != EOF || !valid(val))
+        return false;
+    out = val;
+    return true;
+}
+bool atomicWrite(const fs::path &file, const void *ptr, size_t count) {
+    auto tmp = file;
+    tmp += ".pending";
+    std::ofstream out(tmp, std::ios::binary);
+    out.write((const char *)ptr, count);
+    out.close();
+    return out && MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+bool save() {
+    if (path.empty())
+        return false;
+    saved = valid(cfg) && atomicWrite(path, &cfg, sizeof cfg);
+    if (!saved)
+        message = "Save failed. Check the settings or directory.";
+    return saved;
+}
+// Migrate the old default without interpreting the retired flags as visibility.
+bool read040(const fs::path &file, Setup &out) {
+    struct Legacy : Preferences {
+        int autosave, mount, menus, retired[3], recoil, expire, range, confirm;
+    };
+    static_assert(sizeof(Legacy) == 320);
+    Legacy old{};
+    ifstream input(file, ios::binary);
+    if (!input.read((char *)&old, sizeof old) || input.peek() != EOF)
+        return false;
+    Setup next{};
+    memcpy(static_cast<Preferences *>(&next), static_cast<const Preferences *>(&old), sizeof(Preferences));
+    next.fx = {old.autosave, old.mount, old.menus, 0, 0, old.recoil, old.expire, old.range, old.confirm};
+    if (!valid(next))
+        return false;
+    out = next;
+    return true;
+}
+void restoreDefault() {
+    if (!readSetup(path, cfg) && !read040(folder / "default-040.bin", cfg) &&
+        !readSetup(folder / "settings-031.bin", cfg, sizeof(Preferences)) &&
+        !readSetup(folder / "settings-03.bin", cfg, sizeof(Config))) {
+        cfg = Setup{};
+        if (folder.is_absolute())
+            cfg.autoHits = 2;
+    }
+}
+void repair(bool missingOnly) {
+    if (folder.empty() || !folder.is_absolute())
+        return;
+    auto target = folder.parent_path() / "reffect" / "packs" / "Cadence Link.json";
+    std::error_code ec;
+    if (!fs::is_directory(target.parent_path(), ec)) {
+        if (!missingOnly)
+            message = "Install Reffect first.";
+        return;
+    }
+    if (fs::exists(target, ec)) {
+        if (missingOnly)
+            return;
+        auto backup = folder / ("Link-before-repair-" + std::to_string(GetTickCount64()) + ".json.bak");
+        if (!fs::copy_file(target, backup, ec)) {
+            message = "Cannot back up the pack. No change made.";
+            return;
+        }
+    }
+    message = atomicWrite(target, packData, sizeof(packData) - 1)
+                  ? "Pack installed. Reload Reffect to activate it."
+                  : "Could not write Cadence Link.";
+}
+std::vector<Setup> past, future;
+Setup original;
+bool editing = false, dirty = false;
+ULONGLONG touched = 0;
+bool same(const Setup &a, const Setup &b) { return memcmp(&a, &b, sizeof a) == 0; }
+void markDirty() {
+    dirty = true;
+    saved = false;
+    touched = GetTickCount64();
+}
+void commit() {
+    if (!editing)
+        return;
+    if (!same(original, cfg)) {
+        if (past.size() >= 40)
+            past.erase(past.begin());
+        past.push_back(original);
+        future.clear();
+    }
+    editing = false;
+}
+void remember(const Setup &before, bool held) {
+    if (!same(before, cfg)) {
+        if (!editing) {
+            original = before;
+            editing = true;
+        }
+        markDirty();
+    }
+    if (!held)
+        commit();
+}
+void undoChange(bool redo) {
+    commit();
+    auto &from = redo ? future : past;
+    auto &to = redo ? past : future;
+    if (from.empty())
+        return;
+    to.push_back(cfg);
+    cfg = from.back();
+    from.pop_back();
+    markDirty();
+}

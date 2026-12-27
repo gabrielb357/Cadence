@@ -1,0 +1,51 @@
+$ErrorActionPreference='Stop'
+$groups=@{1=@();2=@();3=@()}
+foreach($line in Get-Content "$PSScriptRoot\stages.inc"){
+ if($line -notmatch '^case (\d+): return ([123]);$'){throw "Unexpected stage: $line"}
+ $groups[[int]$Matches[2]] += [int]$Matches[1]
+}
+function Get-MarkerColor([int]$code){
+ @((37/255),(181/255),($code/255),0.04)
+}
+function New-Trigger($source,$threshold){
+ @{source=$source;threshold=@{threshold_type=$threshold;amount_type='Intensity'}}
+}
+$base=@{enabled=$true;player=@{combat=$null};map=@{category=@();ids=@();whitelist=$true}}
+$pack=[ordered]@{schema='v1';name='Cadence Link';anchor=@{Screen='TopLeft'};pos=@(8,8);opacity=1
+ trigger=(New-Trigger @{type='Inherit'} 'Always');filter=$base;animation=$null;layer=0;elements=@()}
+foreach($n in 0..3){
+ $marker=[ordered]@{name='Link';anchor='Parent';pos=@(($n*6),0);opacity=1;filter=$base;animation=$null
+ trigger=(New-Trigger @{type='Always'} 'Always');type='Icon';icon='Empty';size=@(4,4);align='Center'
+ tint=@(1,1,1,1);round=0;zoom=1;border_size=1;border_color=(Get-MarkerColor 73)
+ duration_bar=$false;duration_text=$false;stacks_text=$false;conditions=@()}
+ if($n){
+  $marker.name="Attack $n"
+  $marker.trigger=New-Trigger @{type='Ability';ids=$groups[$n]} 'Present'
+  $marker.border_color=Get-MarkerColor (80+$n)
+  $marker.conditions=@(@{trigger=@{AbilityInfo=@{infos=@('Pending');mode='Any'}}
+     properties=@{border_color=(Get-MarkerColor (110+$n))}})
+ }
+ $pack.elements+=$marker
+}
+# Reuse the same three ability groups without changing the working Pending markers.
+function Add-Flag($name,$key,$source,$threshold,$weapon,$flag){
+ $filter=@{enabled=$true;player=@{combat=$null};map=@{category=@();ids=@();whitelist=$true}}
+ if($weapon){$filter.player.weapons=@($weapon);$filter.player.weapon_mode='Any'}
+ $conditions=@();$color=Get-MarkerColor $key
+ if($flag){
+  $color=Get-MarkerColor 74
+  $conditions=@(@{trigger=@{AbilityInfo=@{infos=@($flag);mode='Any'}};properties=@{border_color=(Get-MarkerColor $key)}})
+ }
+ $pack.elements+=[ordered]@{name=$name;anchor='Parent';pos=@(0,6);opacity=1;filter=$filter;animation=$null
+ trigger=(New-Trigger $source $threshold);type='Icon';icon='Empty';size=@(4,4);align='Center'
+ tint=@(1,1,1,1);round=0;zoom=1;border_size=1;border_color=$color
+ duration_bar=$false;duration_text=$false;stacks_text=$false;conditions=$conditions}
+}
+Add-Flag 'Quickness' 120 @{type='Buff';combatant='Player';ids=@(1187)} 'Present' $null $null
+foreach($i in 1..3){Add-Flag "Range $i" 121 @{type='Ability';ids=$groups[$i]} 'Present' $null 'NoRange'}
+$weapons=@('AxeMain','AxeOff','DaggerMain','DaggerOff','MaceMain','MaceOff','PistolMain','PistolOff','SwordMain','SwordOff','Scepter','Focus','Shield','Torch','Warhorn','Greatsword','Hammer','Longbow','Rifle','Shortbow','Staff','Spear')
+foreach($i in 0..($weapons.Count-1)){Add-Flag $weapons[$i] (130+$i) @{type='Always'} 'Always' $weapons[$i] $null}
+$json=$pack | ConvertTo-Json -Depth 20 -Compress
+[IO.File]::WriteAllText("$PSScriptRoot\..\Cadence Link.json",$json)
+$parts=for($i=0;$i -lt $json.Length;$i+=6000){'R"pack('+$json.Substring($i,[Math]::Min(6000,$json.Length-$i))+')pack"'}
+$parts | Set-Content "$PSScriptRoot\Pack.inc" -Encoding utf8NoBOM

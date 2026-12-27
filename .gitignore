@@ -1,0 +1,14 @@
+*.dll
+*.lib
+*.obj
+*.exp
+*.exe
+*.pdb
+*.bin
+*.bak
+*.pending
+*.log
+mock/
+feature-mock/
+Releases/
+.vs/
