@@ -1,5 +1,8 @@
 # Cadence for Guild Wars 2
 
+<img width="800" height="510" alt="Guild_Wars_2_d6c26ad6-922e-4c39-86db-5de45d2d6861-ezgif com-video-to-gif-converter (2)" src="https://github.com/user-attachments/assets/79f3c61c-4889-4de7-bec6-00a4d7ab3d10" />
+
+
 Cadence turns your auto-attack chain into one animated crystal. Each stage has a distinct shape and color, so you can track your next attack without looking down at the skill bar.
 
 **[Download Cadence v0.4.7 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.4.7/Cadence-v0.4.7-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.4.7)
