@@ -2,14 +2,20 @@
 
 Cadence turns your auto-attack chain into one animated crystal. Each stage has a distinct shape and color, so you can track your next attack without looking down at the skill bar.
 
-**[Download Cadence v0.4.6 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.4.6/Cadence-v0.4.6-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.4.6)
+**[Download Cadence v0.4.7 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.4.7/Cadence-v0.4.7-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.4.7)
 
 ## Installation
 
 1. Install [Nexus](https://raidcore.gg/Nexus) and enable [Reffect](https://github.com/Zerthox/gw2-reffect). Launch GW2 once, then close it. The default mode needs no separate Mumble client, RealTime API or ArcDPS.
 2. Extract the release ZIP outside the game directory. Copy `Cadence.dll` into `Guild Wars 2\addons`. Back up a previous version before replacing it.
-3. **Upgrading? Back up and replace the old companion pack too.** Copy `Cadence Link.json` into `Guild Wars 2\addons\reffect\packs`. Keep the filename, marker positions and colors unchanged. If the file is missing, Cadence can install it when the packs folder exists.
+3. **Upgrading from v0.4.6?** Keep your current pack. For a new installation or an older version, back up any existing pack. Copy `Cadence Link.json` into `Guild Wars 2\addons\reffect\packs`. Keep the filename, marker positions and colors unchanged. If the file is missing, Cadence can install it when the packs folder exists.
 4. Launch the game and enable **Cadence** and the **Cadence Link** pack. In Cadence, choose **Live** and set **Live tracking → Attack detection → Reffect Pending**. Look for **Cadence Link connected** while playing.
+
+## Nexus Quick Access
+
+Click the blue crystal on the Nexus bar to open Cadence settings. Click again to close the window. You can also close it with Escape or the window close button. The icon is enabled by default and works even when the HUD crystal is hidden.
+
+To hide or restore the shortcut, open **Nexus > Options > Cadence > Settings** and switch **Show Nexus Quick Access icon** off or on. This leaves **Show crystal** unchanged. You can optionally assign a keyboard shortcut in Nexus. No default key is assigned.
 
 ## Reading the crystal
 
@@ -38,11 +44,10 @@ cd source
 build.cmd
 ```
 
-The script builds `Cadence.dll` and runs the mock Nexus and feature tests. Copy only the DLL to the game's addons folder. The Reffect pack is also included at the repository root. If you edit `stages.inc` or the pack generator, run `pwsh -File MakeLink.ps1` in the source directory before rebuilding. Keep the generated JSON and `Pack.inc` together.
+The script builds `Cadence.dll` and runs the mock Nexus and feature tests. Copy only the DLL to the game's addons folder. The Reffect pack is also included at the repository root. If you edit `stages.inc` or the pack generator, run `pwsh -File MakeLink.ps1` in the source directory before rebuilding. Keep the generated JSON and `Pack.inc` together. The two toolbar textures are embedded in `Icons.inc`. Regenerate them on Windows with `pwsh -File MakeIcons.ps1` if you change the glyph design.
 
 ## Credits
 
 The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, RealTime API, ArcDPS integration and Dear ImGui. Third-party license notices are included in the release archive.
 
 Cadence is an independent community overlay. It does not automate inputs. It is not affiliated with or endorsed by ArenaNet.
-

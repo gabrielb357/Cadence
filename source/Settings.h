@@ -10,10 +10,13 @@ struct ReadyStyle {
     int enabled = 0, opacity = 45, size = 64, reserved = 0; // Retain the v0.4.5 color offset.
     float rgb[3] = {.325f, .808f, 1.f};
 };
-struct Setup : Setup041 {
+struct Setup046 : Setup041 {
     ReadyStyle ready;
 };
-static_assert(sizeof(Setup) == 344);
+static_assert(sizeof(Setup046) == 344);
+struct Setup : Setup046 {
+    int showIcon = 1;
+};
 Setup cfg;
 bool saved = false;
 fs::path folder;
@@ -45,6 +48,8 @@ bool valid(const Setup &c) {
     }
     if (c.follow < 0 || c.follow > 1 || c.autoHits < 0 || c.autoHits > 2 || c.dx < -500 || c.dx > 500 ||
         c.dy < -500 || c.dy > 500)
+        return false;
+    if (c.showIcon < 0 || c.showIcon > 1)
         return false;
     auto &r = c.ready;
     if (r.enabled < 0 || r.enabled > 1 || r.opacity < 1 || r.opacity > 100 || r.size < 24 || r.size > 180)
@@ -103,7 +108,7 @@ bool read040(const fs::path &file, Setup &out) {
     return true;
 }
 void restoreDefault() {
-    if (readSetup(path, cfg))
+    if (readSetup(path, cfg) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
         return;
     if (!readSetup(folder / "settings-041.bin", cfg, sizeof(Setup041)) &&
         !read040(folder / "default-040.bin", cfg) &&

@@ -76,6 +76,8 @@ void studio() {
         PopID();
     }
     if (CollapsingHeader("Settings")) {
+        toggle("Show Nexus Quick Access icon", cfg.showIcon);
+        TextWrapped("Click the crystal on the Nexus bar to open or close Cadence settings.");
         toggle("Autosave changes", cfg.fx.autosave);
         if (Button("Repair Cadence Link"))
             repair(false);

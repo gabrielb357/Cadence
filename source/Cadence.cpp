@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <atomic>
 #include "Bridge.h"
 #include "Link.h"
 #include "Session.h"
@@ -320,7 +321,9 @@ void place(ULONGLONG now) {
 }
 void paint(ImDrawList *, ImVec2, int, int, int, float, ULONGLONG, bool, bool idleLive = false,
            bool ready = false);
+#include "Toolbar.h"
 void render() {
+    toolbar::draw();
     auto now = GetTickCount64();
     refreshLive(now);
     bool peace = cfg.enabled && mode == Live && !placement && !env.hidden && !env.inCombat;
@@ -510,7 +513,7 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  Liquid Crystal  /  0.4.6");
+    TextUnformatted("Cadence  /  Liquid Crystal  /  0.4.7");
     studio();
     auto before = cfg;
     Checkbox("Show crystal", &cfg.enabled);
@@ -717,7 +720,7 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-045.bin";
+        path = folder / "settings-047.bin";
         restoreDefault();
         repair(true);
     }
@@ -725,6 +728,7 @@ void load(AddonAPI_t *a) {
         a->Events_Subscribe(sub.name, sub.cb);
     if (a->Events_RaiseNotification)
         a->Events_RaiseNotification("EV_REPLAY_ARCDPS_SELF_JOIN");
+    toolbar::start();
     a->GUI_Register(RT_PostRender, sampleLink);
     a->GUI_Register(RT_Render, render);
     a->GUI_Register(RT_OptionsRender, options);
@@ -735,6 +739,7 @@ void unload() {
     api->GUI_Deregister(sampleLink);
     api->GUI_Deregister(render);
     api->GUI_Deregister(options);
+    toolbar::stop();
     if (dirty && cfg.fx.autosave)
         save();
     SetCurrentContext(nullptr);
@@ -743,7 +748,7 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 4, 6, 0},
+        "Cadence",  {0, 4, 7, 0},
         "Gabe",     "Liquid Crystal auto-attack HUD. Reffect, RTAPI and ArcDPS skill tracking.",
         load,       unload,
         AF_None,    UP_None,

@@ -14,7 +14,7 @@ int main() {
     }
     if (fs::exists("migration045.bin")) {
         Setup existing{};
-        assert(readSetup("migration045.bin", existing));
+        assert(readSetup("migration045.bin", existing, sizeof(Setup046)));
         assert(atomicWrite("roundtrip.bin", &existing, sizeof existing));
         Setup check{};
         assert(readSetup("roundtrip.bin", check) && same(existing, check));
@@ -41,7 +41,23 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-045.bin";
+    path = folder / "settings-047.bin";
+    if (fs::exists("installed046.bin")) {
+        fs::copy_file("installed046.bin", folder / "settings-045.bin");
+        restoreDefault();
+        Setup046 original{};
+        ifstream("installed046.bin", ios::binary).read((char *)&original, sizeof original);
+        assert(!memcmp(&original, &cfg, sizeof original) && cfg.showIcon == 1);
+        cfg.showIcon = 0;
+        assert(save());
+        cfg = {};
+        restoreDefault();
+        assert(!cfg.showIcon && !memcmp(&original, &cfg, sizeof original));
+        fs::remove(path);
+        fs::remove(folder / "settings-045.bin");
+        cfg = {};
+        puts("PASS: real 0.4.6 settings migration and Quick Access preference persistence");
+    }
     if (fs::exists("migration041.bin")) {
         fs::copy_file("migration041.bin", folder / "settings-041.bin");
         restoreDefault();
@@ -320,6 +336,52 @@ int main() {
     ImGui::End();
     ImGui::Render();
     assert(ImGui::GetDrawData()->TotalVtxCount > 300);
+    static INPUTBINDS_PROCESS action;
+    static int icons = 0;
+    static Texture_t tex{64, 64, nullptr};
+    static bool loaded = false;
+    host.InputBinds_RegisterWithString = [](const char *, INPUTBINDS_PROCESS fn, const char *key) {
+        assert(!*key);
+        action = fn;
+    };
+    host.InputBinds_Deregister = [](const char *) { action = nullptr; };
+    host.Textures_GetOrCreateFromMemory = [](const char *, void *p, uint64_t n) -> Texture_t * {
+        assert(n > 100 && ((unsigned char *)p)[0] == 137);
+        return loaded ? &tex : nullptr;
+    };
+    host.QuickAccess_Add = [](const char *, const char *idle, const char *hover, const char *bind,
+                              const char *) {
+        assert(strcmp(idle, hover) && !strcmp(bind, toolbar::bindId) && action);
+        ++icons;
+    };
+    host.QuickAccess_Remove = [](const char *) { --icons; };
+    cfg.enabled = false;
+    cfg.showIcon = 1;
+    toolbar::start();
+    assert(action);
+    idleFrame();
+    assert(icons == 0);
+    loaded = true;
+    idleFrame();
+    idleFrame();
+    assert(icons == 1);
+    action(toolbar::bindId, false);
+    action(toolbar::bindId, true);
+    idleFrame();
+    assert(toolbar::open && !cfg.enabled);
+    action(toolbar::bindId, false);
+    idleFrame();
+    assert(!toolbar::open);
+    cfg.showIcon = 0;
+    cfg.enabled = true;
+    idleFrame();
+    assert(!icons && cfg.enabled);
+    cfg.showIcon = 1;
+    idleFrame();
+    assert(icons == 1);
+    toolbar::stop();
+    assert(!icons && !action);
+    puts("PASS: delayed texture, one shortcut, settings open/close, HUD independence and cleanup");
     ImGui::DestroyContext();
     puts("PASS: combat feedback, automatic Quickness and swaps, combat visibility, settings, undo, markers "
          "and repair");
