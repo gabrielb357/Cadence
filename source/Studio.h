@@ -38,19 +38,42 @@ void studio() {
         toggle("Recoil on an incomplete sequence", cfg.fx.recoil);
         toggle("Green ring on final strike", cfg.fx.confirm);
         toggle("Dim near the display timeout", cfg.fx.expire);
-        toggle("Mute colors when out of range", cfg.fx.range);
+        toggle("Mute out-of-range colors in combat", cfg.fx.range);
         TextWrapped("Pending can be queued. Recoil uses observed restarts and the display timeout. The green "
                     "ring requires a matching hit after a full sequence.");
         Text("Link: %s | Quickness: %s | Range: %s", linkState.sample.connected ? "online" : "offline",
-             linkState.sample.quick ? "yes" : "no", linkState.sample.range ? "out" : "-");
+             linkState.sample.quick ? "yes" : "no",
+             linkState.sample.range   ? "out"
+             : linkState.sample.ready ? "in"
+                                      : "-");
+        Text("Target health: %s", linkState.sample.target ? "present" : "-");
+        Text("Idle color: %s", colorReport.reason);
+        Text("Weapon swap: %s", linkState.sample.swapCooling ? "cooldown"
+                                : linkState.sample.swapReady ? "ready"
+                                                             : "-");
     }
     if (CollapsingHeader("Visibility")) {
         toggle("Always show in combat", cfg.fx.keepCombat);
         toggle("Always show out of combat", cfg.fx.keepPeace);
-        TextWrapped(
-            "Keep a dim crystal between attacks. Enable both for continuous display during gameplay.");
+        TextWrapped("The gray idle crystal and Target ready can be enabled separately.");
         toggle("Hide on mounts", cfg.fx.hideMount);
         toggle("Hide on map and outside gameplay", cfg.fx.hideMenus);
+    }
+    if (CollapsingHeader("Target ready")) {
+        PushID("ready");
+        auto &r = cfg.ready;
+        toggle("Show in range out of combat", r.enabled);
+        TextWrapped("Appears in the crystal position while a living target is within auto-attack range. "
+                    "Attacking switches to the usual animation.");
+        ColorEdit3("Color", r.rgb);
+        SliderInt("Opacity", &r.opacity, 1, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        SliderInt("Height", &r.size, 24, 180, "%d px", ImGuiSliderFlags_AlwaysClamp);
+        auto pos = GetCursorScreenPos();
+        float width = GetContentRegionAvail().x, height = r.size * 1.45f + 2 * cfg.hover + 20;
+        Dummy({width, height});
+        paint(GetWindowDrawList(), {pos.x + width / 2, pos.y + height / 2}, 0, 0, 3, 1000.f, GetTickCount64(),
+              true, true, true);
+        PopID();
     }
     if (CollapsingHeader("Settings")) {
         toggle("Autosave changes", cfg.fx.autosave);
@@ -59,7 +82,7 @@ void studio() {
         TextWrapped("Repair saves a backup before replacing the companion pack. Reload Reffect afterwards.");
     }
     if (!same(initial, cfg))
-        remember(initial, false);
+        remember(initial, IsAnyItemActive());
     if (CollapsingHeader("Crystal preview")) {
         auto p = GetCursorScreenPos();
         float width = GetContentRegionAvail().x;

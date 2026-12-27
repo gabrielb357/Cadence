@@ -2,23 +2,25 @@
 
 Cadence turns your auto-attack chain into one animated crystal. Each stage has a distinct shape and color, so you can track your next attack without looking down at the skill bar.
 
-**[Download Cadence v0.4.1 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.4.1/Cadence-v0.4.1-win64.zip)** · [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.4.1)
+**[Download Cadence v0.4.6 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.4.6/Cadence-v0.4.6-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.4.6)
 
 ## Installation
 
-1. Install [Nexus](https://raidcore.gg/Nexus). Enable [Reffect](https://github.com/Zerthox/gw2-reffect) and [RealTime API](https://raidcore.gg/gw2/addons/rtapi) in Nexus. Launch the game once so Reffect creates its packs folder, then close the game.
+1. Install [Nexus](https://raidcore.gg/Nexus) and enable [Reffect](https://github.com/Zerthox/gw2-reffect). Launch GW2 once, then close it. The default mode needs no separate Mumble client, RealTime API or ArcDPS.
 2. Extract the release ZIP outside the game directory. Copy `Cadence.dll` into `Guild Wars 2\addons`. Back up a previous version before replacing it.
-3. Copy `Cadence Link.json` into `Guild Wars 2\addons\reffect\packs`. Keep the filename, marker positions and colors unchanged. If the file is missing, Cadence can install it when the packs folder exists.
+3. **Upgrading? Back up and replace the old companion pack too.** Copy `Cadence Link.json` into `Guild Wars 2\addons\reffect\packs`. Keep the filename, marker positions and colors unchanged. If the file is missing, Cadence can install it when the packs folder exists.
 4. Launch the game and enable **Cadence** and the **Cadence Link** pack. In Cadence, choose **Live** and set **Live tracking → Attack detection → Reffect Pending**. Look for **Cadence Link connected** while playing.
 
 ## Reading the crystal
 
-The default Reffect mode tracks 193 skill IDs across three stages. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
+The default Reffect mode tracks 193 skill IDs across three stages. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires ArcDPS or RealTime API to report a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
 
 - **Position** the crystal by dragging it or enable **Follow mouse cursor** and adjust the offsets.
 - **Customize** each stage's color, size, morph, pulse and motion. Use the crystal preview to see changes.
 - **Visibility** lets you keep a dim crystal in combat, out of combat, or both. Both options start off. Mount and map visibility rules still apply.
-- **Quickness and weapon changes** are detected automatically through Cadence Link. Swaps between identical weapon types can go unnoticed. Recoil is inferred from the sequence and the display timeout.
+- **Quickness and weapon changes** are detected automatically through Cadence Link. Cadence also watches for a weapon-swap cooldown starting in combat. This can detect identical weapon types when Reffect reports the cooldown. Identical swaps outside combat are ignored. Recoil is inferred from the sequence and the display timeout.
+- **Target ready** displays a dim crystal while a living target is within auto-attack range outside combat. Adjust visibility, color, height and opacity (45% by default) independently. Friendly targets can also qualify.
+- **Hide on mounts** reads GW2 MumbleLink through Nexus. RealTime API is a fallback if MumbleLink is unavailable.
 - **Alternative tracking** uses RealTime API or ArcDPS. Cast and strike coverage varies by skill. These modes support manual chains with one to five IDs.
 
 ## Troubleshooting
@@ -29,7 +31,7 @@ To uninstall, close the game, remove `addons\Cadence.dll` and disable or remove 
 
 ## Build from source
 
-Use a Windows x64 machine with the Visual Studio C++ desktop tools and Windows SDK. Extract or clone the repository outside the game directory. In an **x64 Native Tools Command Prompt**, run:
+Use a Windows x64 machine with the Visual Studio C++ desktop tools and Windows SDK. Extract or clone the repository outside the game directory. In an **x64 Native Tools Command Prompt**, run the build script.
 
 ```bat
 cd source
@@ -43,3 +45,4 @@ The script builds `Cadence.dll` and runs the mock Nexus and feature tests. Copy 
 The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, RealTime API, ArcDPS integration and Dear ImGui. Third-party license notices are included in the release archive.
 
 Cadence is an independent community overlay. It does not automate inputs. It is not affiliated with or endorsed by ArenaNet.
+

@@ -12,6 +12,14 @@ int main() {
         assert(!migrated.fx.keepCombat && !migrated.fx.keepPeace);
         puts("PASS: actual 0.4.0 settings migration with old flags ignored");
     }
+    if (fs::exists("migration045.bin")) {
+        Setup existing{};
+        assert(readSetup("migration045.bin", existing));
+        assert(atomicWrite("roundtrip.bin", &existing, sizeof existing));
+        Setup check{};
+        assert(readSetup("roundtrip.bin", check) && same(existing, check));
+        puts("PASS: v0.4.5 settings preserved including target color, opacity, visibility and size");
+    }
     combat::AnimationClock anim;
     anim.reset(100);
     assert(anim.advance(150, false) == 50);
@@ -33,7 +41,23 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-041.bin";
+    path = folder / "settings-045.bin";
+    if (fs::exists("migration041.bin")) {
+        fs::copy_file("migration041.bin", folder / "settings-041.bin");
+        restoreDefault();
+        Setup041 old{};
+        ifstream("migration041.bin", ios::binary).read((char *)&old, sizeof old);
+        assert(!memcmp(&old, &cfg, sizeof old));
+        assert(cfg.ready.enabled == old.fx.keepPeace && cfg.ready.opacity == 45);
+        assert(!memcmp(cfg.ready.rgb, old.m[0].rgb, sizeof cfg.ready.rgb));
+        cfg.ready.opacity = 31;
+        assert(save());
+        cfg = {};
+        restoreDefault();
+        assert(cfg.ready.opacity == 31);
+        puts("PASS: installed 0.4.4 settings migration and independent opacity persistence");
+        cfg = {};
+    }
     cfg.autoHits = 2;
     cfg.x = -137;
     assert(save());
@@ -67,6 +91,33 @@ int main() {
     updateWeapon(2, 300);
     updateWeapon(2, 380);
     assert(session.step == 0 && env.swapTime == 380);
+    linkpack::Sample available{}, cooling{};
+    available.connected = cooling.connected = true;
+    available.swapReady = cooling.swapCooling = true;
+    env.combatKnown = true;
+    updateSwapSlot(available, 900);
+    updateSwapSlot(cooling, 1000);
+    assert(env.swapTime == 380);
+    env.inCombat = true;
+    updateSwapSlot(cooling, 1100);
+    assert(env.swapTime == 380);
+    updateSwapSlot(available, 1200);
+    updateSwapSlot({}, 1250);
+    updateSwapSlot(cooling, 1300);
+    assert(env.swapTime == 380);
+    session.pulse(0, 3, 1350, 900);
+    updateSwapSlot(available, 1400);
+    updateSwapSlot(cooling, 1450);
+    assert(env.swapTime == 1450 && !session.step && env.weapons == 2);
+    session.pulse(0, 3, 1460, 900);
+    updateWeapon(4, 1470);
+    updateWeapon(4, 1550);
+    updateSwapSlot(cooling, 2400);
+    assert(env.swapTime == 1450 && session.step && env.weapons == 4);
+    clearLive();
+    env = {};
+    puts("PASS: same-type cooldown edge, initial cooldown, disconnect, out of combat and duplicate "
+         "suppression");
     env.profession = 1;
     env.weapons = 1u << 20;
     for (int j = 0; j < 3; j++) {
@@ -107,6 +158,23 @@ int main() {
     rt.MountIndex = 0;
     ui.length = 48;
     ui.tick = 1;
+    env.rt = nullptr;
+    ui.mountIndex = 10;
+    env.refresh(11);
+    assert(env.hidden);
+    cfg.fx.hideMount = 0;
+    env.refresh(11);
+    assert(!env.hidden);
+    cfg.fx.hideMount = 1;
+    ui.mountIndex = 0;
+    env.refresh(11);
+    assert(!env.hidden);
+    env.rt = &rt;
+    rt.MountIndex = 1;
+    env.refresh(11);
+    assert(!env.hidden);
+    rt.MountIndex = 0;
+    puts("PASS: MumbleLink mount, dismount, disabled hiding, and precedence over RTAPI");
     ui.ui = 1;
     env.refresh(12);
     assert(env.hidden);
@@ -119,9 +187,19 @@ int main() {
     assert(!env.hidden);
     AddonAPI_t host{};
     api = &host;
+    unsigned alpha = 0;
+    bool colored = false;
     auto idleFrame = [&]() {
         ImGui::NewFrame();
         render();
+        colored = false;
+        alpha = 0;
+        for (auto &v : GetBackgroundDrawList()->VtxBuffer) {
+            auto c = v.col;
+            alpha = max(alpha, unsigned(c >> IM_COL32_A_SHIFT));
+            if ((c & IM_COL32_A_MASK) && ((c & 255) != ((c >> 8) & 255) || (c & 255) != ((c >> 16) & 255)))
+                colored = true;
+        }
         int size = GetBackgroundDrawList()->VtxBuffer.Size;
         ImGui::Render();
         return size > 0;
@@ -140,9 +218,9 @@ int main() {
     rt.CharacterState = 0;
     assert(idleFrame());
     cfg.fx.keepCombat = 1;
-    rt.MountIndex = 1;
+    ui.mountIndex = 1;
     assert(!idleFrame());
-    rt.MountIndex = 0;
+    ui.mountIndex = 0;
     ui.ui = 1;
     assert(!idleFrame());
     ui.ui = 0;
@@ -150,6 +228,52 @@ int main() {
     assert(!idleFrame());
     cfg.enabled = true;
     cfg.fx.keepCombat = 0;
+    cfg.fx.range = 0;
+    assert(idleFrame() && !colored);
+    auto &signal = linkState.sample;
+    signal.connected = signal.ready = true;
+    signal.visible = 1;
+    assert(idleFrame() && !colored && alpha == 153);
+    cfg.ready.enabled = 1;
+    signal.target = true;
+    assert(idleFrame() && colored && alpha == 115);
+    cfg.fx.keepPeace = 0;
+    assert(idleFrame() && colored && alpha == 115);
+    cfg.ready.enabled = 0;
+    assert(!idleFrame());
+    cfg.fx.keepPeace = 1;
+    assert(idleFrame() && !colored && alpha == 153);
+    cfg.ready.enabled = 1;
+    cfg.ready.opacity = 20;
+    assert(idleFrame() && colored && alpha == 51);
+    cfg.ready.opacity = 45;
+    signal.range = true;
+    signal.ready = false;
+    assert(idleFrame() && !colored && alpha == 153);
+    signal.range = false;
+    signal.ready = true;
+    assert(idleFrame() && colored && alpha == 115);
+    feed.stage = 0;
+    feed.when = GetTickCount64();
+    assert(idleFrame() && colored && alpha == 255);
+    signal.target = false;
+    assert(idleFrame() && !colored && alpha == 153);
+    clearLive();
+    signal = {};
+    session.flash = session.fracture = env.swapTime = GetTickCount64();
+    feed.stage = 2;
+    feed.when = GetTickCount64();
+    assert(idleFrame() && !colored);
+    clearLive();
+    env.swapTime = 0;
+    cfg.fx.keepCombat = 1;
+    rt.CharacterState = CS_IsInCombat;
+    assert(idleFrame() && colored);
+    rt.CharacterState = 0;
+    assert(idleFrame() && !colored);
+    cfg.fx.keepCombat = 0;
+    puts("PASS: living target and range, dim idle, attack, swap, confirmation and combat "
+         "transition");
     rt.GameBuild = 0;
     ui.ui = 64;
     assert(!idleFrame());
@@ -162,17 +286,35 @@ int main() {
     assert(!idleFrame());
     ImGui::NewFrame();
     auto list = GetBackgroundDrawList();
-    for (int c : {73, 120, 121, 150, 113})
+    for (int c : {73, 81, 122, 123, 124})
+        list->AddRect({6, 6}, {10, 10}, IM_COL32(37, 181, c, 10));
+    auto valid = linkpack::read(*list);
+    assert(valid.eligible() && valid.swapReady && !valid.swapCooling);
+    auto absent = valid;
+    absent.target = false;
+    assert(!absent.eligible());
+    absent.range = true;
+    assert(!absent.eligible());
+    absent = valid;
+    absent.ready = false;
+    assert(!absent.eligible());
+    absent = valid;
+    absent.visible = 0;
+    assert(!absent.eligible());
+    absent = valid;
+    absent.connected = false;
+    assert(!absent.eligible());
+    for (int c : {73, 120, 121, 150, 113, 125})
         list->AddRect({6, 6}, {10, 10}, IM_COL32(37, 181, c, 10));
     auto sample = linkpack::read(*list);
-    assert(sample.connected && sample.pending == 4 && sample.quick && sample.range &&
-           sample.weapons == (1u << 20));
+    assert(sample.swapCooling && !sample.eligible() && sample.connected && sample.pending == 4 &&
+           sample.quick && sample.range && sample.weapons == (1u << 20));
     linkState.sample = sample;
     for (int i = 0; i < 3; i++)
         paint(list, {66, 66}, i, 0, 3, 70, 1300, false);
     ImGui::Begin("Studio");
-    for (auto title : {"Combat feedback", "Visibility", "Settings", "Crystal preview", "Live tracking",
-                       "Attack animation", "Movement and effects"})
+    for (auto title : {"Combat feedback", "Target ready", "Visibility", "Settings", "Crystal preview",
+                       "Live tracking", "Attack animation", "Movement and effects"})
         ImGui::GetStateStorage()->SetInt(GetID(title), 1);
     options();
     ImGui::End();
@@ -182,5 +324,3 @@ int main() {
     puts("PASS: combat feedback, automatic Quickness and swaps, combat visibility, settings, undo, markers "
          "and repair");
 }
-
-

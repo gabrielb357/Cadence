@@ -38,6 +38,34 @@ static_assert(sizeof(Preferences) == 280);
 #include "Settings.h"
 bool usingLink() { return !cfg.hits && cfg.autoHits == 2; }
 linkpack::Tracker linkState;
+bool neutralIdle = false;
+struct ColorReport {
+    unsigned count = 0, previous = ~0u;
+    ULONGLONG next = 0;
+    const char *reason = "inactive";
+    void update(bool peace, const linkpack::Sample &s, ULONGLONG now) {
+        reason = !peace         ? "inactive"
+                 : !s.connected ? "link offline"
+                 : !s.visible   ? "unknown attack"
+                 : s.range      ? "out of range"
+                 : !s.ready     ? "range unknown"
+                 : !s.target    ? "no living target"
+                                : "ready";
+        if (!peace || !api->Log || now < next || count >= 40)
+            return;
+        unsigned state = unsigned(s.connected) | ((s.visible != 0) << 1) | (s.ready << 2) | (s.range << 3) |
+                         (s.target << 4);
+        if (state == previous)
+            return;
+        previous = state;
+        next = now + 400;
+        count++;
+        char line[200];
+        snprintf(line, sizeof line, "Idle color %s | attack=%u ready=%d out=%d health=%d", reason, s.visible,
+                 s.ready, s.range, s.target);
+        api->Log(LOGL_INFO, "Cadence", line);
+    }
+} colorReport;
 ULONGLONG lastFinalHit = 0;
 unsigned lastFinalID = 0;
 struct Feed {
@@ -228,11 +256,13 @@ void selectStage(int n, ULONGLONG t) {
 // callbacks and show a newly pending stage on the next frame.
 void sampleLink() {
     if (mode != Live || env.hidden || (linkData && !linkData->IsGameplay)) {
+        env.swapArmed = false;
         linkState.sample = {};
         return;
     }
     auto sample = linkpack::read(*GetBackgroundDrawList());
     int index = linkState.update(sample);
+    updateSwapSlot(sample, GetTickCount64());
     if (sample.connected)
         updateWeapon(sample.weapons, GetTickCount64());
     if (!usingLink() || !cfg.enabled)
@@ -288,10 +318,14 @@ void place(ULONGLONG now) {
     if (GetIO().KeyMap[ImGuiKey_Escape] >= 0 && IsKeyPressed(GetIO().KeyMap[ImGuiKey_Escape]))
         placement = false;
 }
-void paint(ImDrawList *, ImVec2, int, int, int, float, ULONGLONG, bool, bool idleLive = false);
+void paint(ImDrawList *, ImVec2, int, int, int, float, ULONGLONG, bool, bool idleLive = false,
+           bool ready = false);
 void render() {
     auto now = GetTickCount64();
     refreshLive(now);
+    bool peace = cfg.enabled && mode == Live && !placement && !env.hidden && !env.inCombat;
+    neutralIdle = peace && !linkState.sample.eligible();
+    colorReport.update(peace, linkState.sample, now);
     if (placement)
         place(now);
     if (!cfg.enabled || (mode == Live && env.hidden))
@@ -320,9 +354,11 @@ void render() {
                   (cfg.fx.confirm && session.flash && now - session.flash < 360);
         if (snap.stage < 0 || now < snap.when || now - snap.when > cfg.ttl) {
             if (!resting) {
-                if (env.keepVisible()) {
+                bool showReady =
+                    cfg.ready.enabled && env.combatKnown && !env.inCombat && linkState.sample.eligible();
+                if (env.keepVisible() || showReady) {
                     // Idle is decorative. Never synthesize a stage, hit, or new pending edge.
-                    paint(GetBackgroundDrawList(), {}, 0, 0, count, 1000.f, now, false, true);
+                    paint(GetBackgroundDrawList(), {}, 0, 0, count, 1000.f, now, false, true, showReady);
                 }
                 return;
             }
@@ -339,17 +375,26 @@ void render() {
     paint(GetBackgroundDrawList(), {}, stage, prior, count, float(now - start), now, false);
 }
 void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float age, ULONGLONG now,
-           bool preview, bool idleLive) {
+           bool preview, bool idleLive, bool ready) {
     float t = float(now % 3600000) * .001f;
     bool actual = !preview && mode == Live && !placement;
+    bool neutral = actual && (neutralIdle || (idleLive && !ready && !env.inCombat));
+    if (neutral) {
+        idleLive = true;
+        stage = prior = 0;
+        age = 1000.f;
+    }
     bool idleCrystal = idleLive || (!preview && mode == Idle);
     bool outOfRange = actual && cfg.fx.range && linkState.sample.range;
-    float fadeOut =
-        actual && cfg.fx.expire && session.step ? clamp((age / cfg.ttl - .70f) / .30f, 0.f, 1.f) : 0.f;
-    float recoil = actual && cfg.fx.recoil && session.fracture && now - session.fracture < cfg.recover
-                       ? sin(3.14159265f * float(now - session.fracture) / cfg.recover)
-                       : 0;
-    float swap = actual && env.swapTime ? sin(3.14159265f * min(1.f, float(now - env.swapTime) / 350)) : 0;
+    float fadeOut = actual && !neutral && cfg.fx.expire && session.step
+                        ? clamp((age / cfg.ttl - .70f) / .30f, 0.f, 1.f)
+                        : 0.f;
+    float recoil =
+        actual && !neutral && cfg.fx.recoil && session.fracture && now - session.fracture < cfg.recover
+            ? sin(3.14159265f * float(now - session.fracture) / cfg.recover)
+            : 0;
+    float swap =
+        actual && !neutral && env.swapTime ? sin(3.14159265f * min(1.f, float(now - env.swapTime) / 350)) : 0;
     if (actual && !idleLive)
         age = animation.advance(now, linkState.sample.quick);
     float period = float(cfg.period);
@@ -360,12 +405,14 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
     };
     float u = frac(m.morph), v = u + (u * u * (3 - 2 * u) - u) * m.smooth * .01f, f = frac(m.fade);
     auto color = [&](float l, float opacity = 1.f) {
-        ImVec4 c(0, 0, 0, opacity * (idleCrystal ? .6f : 1.f));
+        ImVec4 c(0, 0, 0, opacity * (ready ? cfg.ready.opacity * .01f : idleCrystal ? .6f : 1.f));
         for (int j = 0; j < 3; j++) {
-            float a = p.rgb[j] + (m.rgb[j] - p.rgb[j]) * f;
+            float a = ready ? cfg.ready.rgb[j] : p.rgb[j] + (m.rgb[j] - p.rgb[j]) * f;
             (j == 0 ? c.x : j == 1 ? c.y : c.z) = l > 1 ? a + (1 - a) * (l - 1) : a * l;
         }
-        if (outOfRange) {
+        if (neutral) {
+            c.x = c.y = c.z = (.3f * c.x + .59f * c.y + .11f * c.z) * .7f;
+        } else if (outOfRange) {
             float grey = .3f * c.x + .59f * c.y + .11f * c.z;
             c.x = .12f * c.x + .88f * grey;
             c.y = .12f * c.y + .88f * grey;
@@ -380,8 +427,8 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
         !idleLive && count > 1 && stage == count - 1 && (preview || (mode != Idle && mode != Broken));
     float shock = (!preview && mode == Broken) ? sin(pi * frac(cfg.recover)) : recoil;
     float pulse = idleCrystal ? cfg.breath * .01f * sin(2 * t) : m.pulse * .01f * sin(pi * frac(m.duration));
-    float r = cfg.size * .005f * (p.scale + (m.scale - p.scale) * v) * (1 + pulse) *
-              (1 - shock * cfg.recoil * .01f) * (1 - .84f * swap);
+    float r = (ready ? cfg.ready.size * .5f : cfg.size * .005f * (p.scale + (m.scale - p.scale) * v)) *
+              (1 + pulse) * (1 - shock * cfg.recoil * .01f) * (1 - .84f * swap);
     float x = screen.x * .5f + cfg.x + shock * 6 * sin(age * .045f),
           y = screen.y * .5f + cfg.y + cfg.hover * sin(t * 1.96f);
     auto mouse = GetMousePos();
@@ -400,7 +447,8 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
     ImVec2 o(x, y);
     for (int j = 1; j <= 10; j++)
         d->AddCircleFilled(o, r * (.7f + j * .105f), color(1, .033f), 36);
-    if (actual && cfg.fx.confirm && session.flash && now >= session.flash && now - session.flash < 360) {
+    if (actual && !neutral && cfg.fx.confirm && session.flash && now >= session.flash &&
+        now - session.flash < 360) {
         float z = float(now - session.flash) / 360;
         d->AddCircle(o, r * (1.1f + .72f * z), IM_COL32(176, 255, 214, int(255 * (1 - z))), 48, 2.3f);
     }
@@ -462,7 +510,7 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  Liquid Crystal  /  0.4.1");
+    TextUnformatted("Cadence  /  Liquid Crystal  /  0.4.6");
     studio();
     auto before = cfg;
     Checkbox("Show crystal", &cfg.enabled);
@@ -651,6 +699,7 @@ void load(AddonAPI_t *a) {
     animation = {};
     start = 0;
     dragStarted = false;
+    colorReport = {};
     env = {};
     session = {};
     lastMap = 0;
@@ -668,7 +717,7 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-041.bin";
+        path = folder / "settings-045.bin";
         restoreDefault();
         repair(true);
     }
@@ -694,7 +743,7 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 4, 1, 0},
+        "Cadence",  {0, 4, 6, 0},
         "Gabe",     "Liquid Crystal auto-attack HUD. Reffect, RTAPI and ArcDPS skill tracking.",
         load,       unload,
         AF_None,    UP_None,

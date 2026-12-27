@@ -2,9 +2,18 @@ struct Extras {
     int autosave = 1, hideMount = 1, hideMenus = 1, keepCombat = 0, keepPeace = 0;
     int recoil = 1, expire = 1, range = 1, confirm = 1;
 };
-struct Setup : Preferences {
+struct Setup041 : Preferences {
     Extras fx;
 };
+static_assert(sizeof(Setup041) == 316);
+struct ReadyStyle {
+    int enabled = 0, opacity = 45, size = 64, reserved = 0; // Retain the v0.4.5 color offset.
+    float rgb[3] = {.325f, .808f, 1.f};
+};
+struct Setup : Setup041 {
+    ReadyStyle ready;
+};
+static_assert(sizeof(Setup) == 344);
 Setup cfg;
 bool saved = false;
 fs::path folder;
@@ -37,6 +46,12 @@ bool valid(const Setup &c) {
     if (c.follow < 0 || c.follow > 1 || c.autoHits < 0 || c.autoHits > 2 || c.dx < -500 || c.dx > 500 ||
         c.dy < -500 || c.dy > 500)
         return false;
+    auto &r = c.ready;
+    if (r.enabled < 0 || r.enabled > 1 || r.opacity < 1 || r.opacity > 100 || r.size < 24 || r.size > 180)
+        return false;
+    for (float channel : r.rgb)
+        if (!(channel >= 0 && channel <= 1))
+            return false;
     auto &x = c.fx;
 
     for (int v : {x.autosave, x.hideMount, x.hideMenus, x.keepCombat, x.keepPeace, x.recoil, x.expire,
@@ -88,13 +103,19 @@ bool read040(const fs::path &file, Setup &out) {
     return true;
 }
 void restoreDefault() {
-    if (!readSetup(path, cfg) && !read040(folder / "default-040.bin", cfg) &&
+    if (readSetup(path, cfg))
+        return;
+    if (!readSetup(folder / "settings-041.bin", cfg, sizeof(Setup041)) &&
+        !read040(folder / "default-040.bin", cfg) &&
         !readSetup(folder / "settings-031.bin", cfg, sizeof(Preferences)) &&
         !readSetup(folder / "settings-03.bin", cfg, sizeof(Config))) {
         cfg = Setup{};
         if (folder.is_absolute())
             cfg.autoHits = 2;
     }
+    cfg.ready.enabled = cfg.fx.keepPeace;
+    cfg.ready.size = clamp((cfg.size * cfg.m[0].scale + 50) / 100, 24, 180);
+    copy_n(cfg.m[0].rgb, 3, cfg.ready.rgb);
 }
 void repair(bool missingOnly) {
     if (folder.empty() || !folder.is_absolute())

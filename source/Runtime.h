@@ -8,13 +8,19 @@ struct SharedUI {
     uint32_t length;
     unsigned char addr[28];
     uint32_t map, type, shard, instance, build, ui;
+    uint16_t compassWidth, compassHeight;
+    float compassRotation, playerX, playerY, centerX, centerY, mapScale;
+    uint32_t processId;
+    uint8_t mountIndex;
 };
 static_assert(offsetof(SharedUI, ui) == 1156);
+// GW2 reports 48 for the shard identity portion, including when the extended fields are populated.
+static_assert(offsetof(SharedUI, mountIndex) == 1192);
 struct Environment {
     unsigned profession = 0;
     bool inCombat = false, combatKnown = false;
     unsigned map = 0, weapons = 0, proposed = 0;
-    bool hidden = false;
+    bool hidden = false, swapArmed = false;
     ULONGLONG next = 0, weaponSince = 0, swapTime = 0;
     RealTimeData *rt = nullptr;
     SharedUI *mumble = nullptr;
@@ -31,7 +37,8 @@ struct Environment {
         profession = r ? rt->Profession : 0;
         combatKnown = r || m;
         inCombat = r ? bool(rt->CharacterState & CS_IsInCombat) : (m && (mumble->ui & 64u));
-        hidden = (linkData && !linkData->IsGameplay) || (r && cfg.fx.hideMount && rt->MountIndex) ||
+        hidden = (linkData && !linkData->IsGameplay) ||
+                 (cfg.fx.hideMount && (m ? mumble->mountIndex != 0 : r && rt->MountIndex != 0)) ||
                  (cfg.fx.hideMenus && ((r && rt->GameState != GS_Gameplay) || (m && (mumble->ui & 1))));
     }
     bool keepVisible() const {
@@ -68,6 +75,8 @@ void refreshLive(ULONGLONG now) {
             lock_guard lock(guardFeed);
             clearLive();
             env.weapons = env.proposed = 0;
+            env.swapArmed = false;
+            env.swapTime = 0;
         }
         lastMap = env.map;
     }
@@ -81,6 +90,27 @@ void refreshLive(ULONGLONG now) {
     if (editing && !IsAnyItemActive())
         commit();
 }
+void signalSwap(ULONGLONG now) {
+    // Type changes and the cooldown can arrive in separate frames.
+    if (env.swapTime && now - env.swapTime < 500)
+        return;
+    lock_guard lock(guardFeed);
+    bool interrupted = session.step != 0;
+    clearLive();
+    if (interrupted)
+        session.fracture = now;
+    env.swapTime = now;
+}
+void updateSwapSlot(const linkpack::Sample &s, ULONGLONG now) {
+    bool active = env.combatKnown && env.inCombat && s.connected;
+    bool edge = active && env.swapArmed && s.swapCooling && !s.swapReady;
+    env.swapArmed = active && s.swapReady && !s.swapCooling;
+    if (edge) {
+        signalSwap(now);
+        if (api && api->Log)
+            api->Log(LOGL_INFO, "Cadence", "Weapon swap cooldown started in combat");
+    }
+}
 void updateWeapon(unsigned mask, ULONGLONG now) {
     if (!mask) {
         env.proposed = 0;
@@ -92,16 +122,8 @@ void updateWeapon(unsigned mask, ULONGLONG now) {
     }
     if (mask == env.weapons || now - env.weaponSince < 70)
         return;
-    if (env.weapons) {
-        lock_guard lock(guardFeed);
-        bool interrupted = session.step != 0;
-        clearLive();
-        if (interrupted) {
-
-            session.fracture = now;
-        }
-        env.swapTime = now;
-    }
+    if (env.weapons)
+        signalSwap(now);
     env.weapons = mask;
 }
 

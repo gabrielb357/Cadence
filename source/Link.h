@@ -5,7 +5,10 @@ namespace linkpack {
 struct Sample {
     bool connected = false;
     unsigned visible = 0, pending = 0, weapons = 0;
-    bool quick = false, range = false;
+    bool swapReady = false, swapCooling = false;
+    bool quick = false, range = false, ready = false, target = false;
+    // NoRange alone cannot distinguish an in-range target from no selection.
+    bool eligible() const { return connected && visible && target && ready && !range; }
 };
 inline Sample read(const ImDrawList &list) {
     Sample result;
@@ -30,6 +33,10 @@ inline Sample read(const ImDrawList &list) {
     if (result.connected) {
         result.quick = flags[0] >= 4;
         result.range = flags[1] >= 4;
+        result.ready = flags[2] >= 4;
+        result.target = flags[3] >= 4;
+        result.swapReady = flags[4] >= 4;
+        result.swapCooling = flags[5] >= 4;
         for (int i = 0; i < 22; i++)
             if (flags[10 + i] >= 4)
                 result.weapons |= 1u << i;

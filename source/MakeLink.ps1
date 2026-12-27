@@ -33,7 +33,7 @@ function Add-Flag($name,$key,$source,$threshold,$weapon,$flag){
  if($weapon){$filter.player.weapons=@($weapon);$filter.player.weapon_mode='Any'}
  $conditions=@();$color=Get-MarkerColor $key
  if($flag){
-  $color=Get-MarkerColor 74
+  $color=Get-MarkerColor 122
   $conditions=@(@{trigger=@{AbilityInfo=@{infos=@($flag);mode='Any'}};properties=@{border_color=(Get-MarkerColor $key)}})
  }
  $pack.elements+=[ordered]@{name=$name;anchor='Parent';pos=@(0,6);opacity=1;filter=$filter;animation=$null
@@ -43,9 +43,17 @@ function Add-Flag($name,$key,$source,$threshold,$weapon,$flag){
 }
 Add-Flag 'Quickness' 120 @{type='Buff';combatant='Player';ids=@(1187)} 'Present' $null $null
 foreach($i in 1..3){Add-Flag "Range $i" 121 @{type='Ability';ids=$groups[$i]} 'Present' $null 'NoRange'}
+Add-Flag 'Living target' 123 @{type='Health';combatant='Target'} @{Above=0} $null $null
+$pack.elements[-1].trigger.threshold.amount_type='Percent'
+# Only a ready-to-recharge transition counts. Ignore brief skill locks.
+Add-Flag 'Swap ready' 124 @{type='SkillbarSlot';slot='WeaponSwap'} 'Present' $null $null
+Add-Flag 'Swap cooldown' 125 @{type='SkillbarSlot';slot='WeaponSwap'} @{Between=@(2,15)} $null $null
+$pack.elements[-1].trigger.threshold.amount_type='Duration'
 $weapons=@('AxeMain','AxeOff','DaggerMain','DaggerOff','MaceMain','MaceOff','PistolMain','PistolOff','SwordMain','SwordOff','Scepter','Focus','Shield','Torch','Warhorn','Greatsword','Hammer','Longbow','Rifle','Shortbow','Staff','Spear')
 foreach($i in 0..($weapons.Count-1)){Add-Flag $weapons[$i] (130+$i) @{type='Always'} 'Always' $weapons[$i] $null}
 $json=$pack | ConvertTo-Json -Depth 20 -Compress
 [IO.File]::WriteAllText("$PSScriptRoot\..\Cadence Link.json",$json)
 $parts=for($i=0;$i -lt $json.Length;$i+=6000){'R"pack('+$json.Substring($i,[Math]::Min(6000,$json.Length-$i))+')pack"'}
 $parts | Set-Content "$PSScriptRoot\Pack.inc" -Encoding utf8NoBOM
+
+
