@@ -51,6 +51,31 @@ void ring(ImDrawList *d, ImVec2 tip, float size, unsigned id, float phase) {
     d->AddCircle(center, radius, color(255), 64, width);
 }
 
+constexpr unsigned cancelMs = 320;
+float cancelPhase(ULONGLONG now, ULONGLONG broken, ULONGLONG completed) {
+    if (!cfg.cursorCancel || !broken || broken <= completed || now < broken || now - broken >= cancelMs)
+        return -1.f;
+    return float(now - broken) / cancelMs;
+}
+void brokenRing(ImDrawList *d, ImVec2 tip, float size, float phase) {
+    if (phase < 0 || phase >= 1)
+        return;
+    ImVec2 center(tip.x + .44f * size, tip.y + .5f * size);
+    float fade = 1.f - phase * phase;
+    float radius = size * (.78f - .31f * phase * (2.f - phase));
+    float width = clamp(size * .044f, 1.8f, 5.f);
+    // Four arcs pull inward and split, distinct even from the red Revenant finish.
+    for (int i = 0; i < 4; ++i) {
+        float angle = i * 1.57079633f;
+        float span = .68f * (1.f - phase);
+        auto arc = [&](ImU32 color, float weight) {
+            d->PathArcTo(center, radius, angle - span, angle + span, 12);
+            d->PathStroke(color, false, weight);
+        };
+        arc(IM_COL32(24, 5, 10, int(200 * fade)), width + 2.f);
+        arc(IM_COL32(255, 68, 64, int(255 * fade)), width);
+    }
+}
 Texture_t *texture = nullptr;
 ULONGLONG retry = 0;
 int demo = 0;
@@ -121,22 +146,46 @@ bool targetReady(int step) {
 bool allowed() {
     return cfg.enabled && cfg.cursor.display != 0;
 }
+void sprite(ImDrawList *, ImVec2, float, ULONGLONG, int);
+bool cameraTip(bool visible, ImVec2 display, ImVec2 &tip) {
+    POINT anchor{};
+    if (!cfg.cameraCursor || visible || env.hidden || placement || !native::cameraPosition(anchor))
+        return false;
+    RECT client{};
+    if (!GetClientRect(native::window, &client) || !PtInRect(&client, anchor) ||
+        display.x <= 0 || display.y <= 0)
+        return false;
+    tip = {anchor.x * display.x / client.right, anchor.y * display.y / client.bottom};
+    return true;
+}
 void draw(ULONGLONG now, int step, int count) {
     if (!allowed() || !native::registered || GetForegroundWindow() != native::window)
         return;
     CURSORINFO info{sizeof(CURSORINFO)};
-    bool visible = GetCursorInfo(&info) && (info.flags & CURSOR_SHOWING) && info.hCursor;
+    if (!GetCursorInfo(&info))
+        return;
+    bool visible = (info.flags & CURSOR_SHOWING) && info.hCursor;
     auto &p = cfg.cursor;
     int row = targetReady(step) ? 5 : rowFor(step, count, mode == Live ? env.inCombat : mode != Idle);
     unsigned id = max(1u, profession());
     native::update(tileFor(id, row, now), p.size, now, visible ? info.hCursor : nullptr, accent[id]);
     requested = true;
-    if (visible && !env.hidden && !placement) {
+    if (!env.hidden && !placement) {
+        auto tip = GetMousePos();
+        if (!visible) {
+            if (!cameraTip(visible, GetIO().DisplaySize, tip) || !ready(now))
+                return;
+            sprite(GetForegroundDrawList(), tip, float(p.size), now, row);
+        }
         // finalAt is set only by a complete, ordered chain. The crystal still uses flash (hit).
         auto completed = mode == Live ? session.finalAt : (mode == Loop && step == count-1 ? start : 0);
-        auto tip = GetMousePos();
-        if (IsMousePosValid(&tip))
-            ring(GetForegroundDrawList(), tip, float(p.size), id, completionPhase(now, completed));
+        auto broken = mode == Live ? session.fracture : (mode == Broken ? start : 0);
+        if (IsMousePosValid(&tip)) {
+            if (broken > completed)
+                brokenRing(GetForegroundDrawList(), tip, float(p.size), cancelPhase(now, broken, completed));
+            else
+                ring(GetForegroundDrawList(), tip, float(p.size), id, completionPhase(now, completed));
+        }
     }
 }
 void sprite(ImDrawList *d, ImVec2 pos, float size, ULONGLONG now, int row) {
@@ -149,13 +198,12 @@ void sprite(ImDrawList *d, ImVec2 pos, float size, ULONGLONG now, int row) {
 }
 void optionsPanel() {
     auto &p = cfg.cursor;
-    Combo("Display", &p.display, "Crystal only\0Cursor only\0Crystal and cursor\0");
-    if (!CollapsingHeader("Profession cursor"))
-        return;
     PushID("PointerArt");
     Combo("Profession", &p.profession, names, 10);
     unsigned id = profession();
     Text("Design: %s", id ? names[id] : "Guardian (waiting for profession)");
+    toggle("Keep cursor visible during camera drag", cfg.cameraCursor);
+    TextWrapped("When GW2 hides the pointer, show your animated cursor where you began the left or right drag.");
     TextWrapped("The cursor lights up when a living target is in range outside combat. "
                 "A ring in the cursor's color marks a complete attack chain.");
     if (p.display)
@@ -165,9 +213,11 @@ void optionsPanel() {
     else if (!p.display)
         TextWrapped("Choose a cursor mode under Display to enable it.");
     auto now = GetTickCount64();
-    Combo("Preview only", &demo, "Cycle\0Out of combat\0Combat ready\0AA 1\0AA 2\0AA 3\0Target in range\0");
+    Combo("Preview only", &demo, "Cycle\0Out of combat\0Combat ready\0AA 1\0AA 2\0AA 3\0Target in range\0Cancel\0");
     static bool sizing = false;
-    int row = demo ? demo - 1 : int(now / 800 % 6);
+    int previewState = demo ? demo - 1 : int(now / 800 % 7);
+    bool cancelDemo = previewState == 6;
+    int row = cancelDemo ? 1 : previewState;
     if (ready(now)) {
         auto at = GetCursorScreenPos();
         float box = min(192.f, GetContentRegionAvail().x * .74f);
@@ -177,10 +227,13 @@ void optionsPanel() {
         sprite(GetWindowDrawList(), tip, extent, now, row);
         if (sizing && p.confirm)
             ring(GetWindowDrawList(), tip, extent, max(1u,id), .45f);
+        else if (cancelDemo)
+            brokenRing(GetWindowDrawList(), tip, extent, cancelPhase(now, now - now % 800, 0));
         else if (row == 4)
             ring(GetWindowDrawList(), tip, extent, max(1u,id), completionPhase(now, now - now % 800));
         SameLine();
-        TextUnformatted(row == 0   ? "Peace"
+        TextUnformatted(cancelDemo ? "Cancel"
+                        : row == 0 ? "Peace"
                         : row == 1 ? "Ready"
                         : row == 2 ? "AA 1"
                         : row == 3 ? "AA 2"
@@ -198,6 +251,8 @@ void optionsPanel() {
     toggle("Chain completion ring", p.confirm);
     SliderInt("Finish pulse size", &cfg.cursorPulsePercent, 50, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     sizing = IsItemActive() || IsItemHovered();
+    toggle("Cancel animation", cfg.cursorCancel);
+    TextWrapped("A broken red ring marks an incomplete chain. Restarts, skipped stages, weapon swaps or a timeout can trigger it. This is an estimate.");
     PopID();
 }
 } // namespace pointerArt

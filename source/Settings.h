@@ -25,8 +25,12 @@ struct CursorPrefs {
 };
 struct Setup050 : Setup047 { CursorPrefs cursor; };
 static_assert(sizeof(Setup050)==400);
-struct Setup : Setup050 { int cursorPulsePercent = 100; };
-static_assert(sizeof(Setup)==404);
+struct Setup056 : Setup050 { int cursorPulsePercent = 100; };
+static_assert(sizeof(Setup056)==404);
+struct Setup057 : Setup056 { int cursorCancel = 1; };
+static_assert(sizeof(Setup057)==408);
+struct Setup : Setup057 { int cameraCursor = 0; };
+static_assert(sizeof(Setup)==412);
 Setup cfg;
 bool saved = false;
 fs::path folder;
@@ -35,6 +39,10 @@ constexpr char packData[] =
 #include "Pack.inc"
     ;
 bool valid(const Setup &c) {
+    if (c.cameraCursor != 0 && c.cameraCursor != 1)
+        return false;
+    if (c.cursorCancel != 0 && c.cursorCancel != 1)
+        return false;
     if (c.cursorPulsePercent < 50 || c.cursorPulsePercent > 200)
         return false;
     for (auto b : {&c.enabled, &c.number, &c.wave, &c.custom, &c.hits})
@@ -126,7 +134,9 @@ bool read040(const fs::path &file, Setup &out) {
     return true;
 }
 void restoreDefault() {
-    if (readSetup(path, cfg) || readSetup(folder / "settings-050.bin", cfg, sizeof(Setup050)) ||
+    if (readSetup(path, cfg) || readSetup(folder / "settings-057.bin", cfg, sizeof(Setup057)) ||
+        readSetup(folder / "settings-056.bin", cfg, sizeof(Setup056)) ||
+        readSetup(folder / "settings-050.bin", cfg, sizeof(Setup050)) ||
         readSetup(folder / "settings-047.bin", cfg, sizeof(Setup047)) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
         return;
     if (!readSetup(folder / "settings-041.bin", cfg, sizeof(Setup041)) &&
@@ -141,6 +151,36 @@ void restoreDefault() {
     cfg.ready.size = clamp((cfg.size * cfg.m[0].scale + 50) / 100, 24, 180);
     copy_n(cfg.m[0].rgb, 3, cfg.ready.rgb);
 }
+// Patch only the two complete stock AA3 lists. Reffect may have reformatted
+// the JSON or added user options, so preserve every other byte.
+bool upgradeSpear(std::string &json) {
+    const std::string current(packData);
+    auto mid = current.find("72051,73001");
+    if (mid == std::string::npos) return false;
+    auto start = current.rfind('[',mid), end = current.find(']',mid);
+    if (start == std::string::npos || end == std::string::npos) return false;
+    auto old = current.substr(start,end-start+1);
+    old.insert(mid-start+6,"72920,");
+    std::string compact;
+    for (char c : json)
+        if (c!=' ' && c!='\r' && c!='\n' && c!='\t') compact += c;
+    if (compact.find("\"name\":\"CadenceLink\"")==std::string::npos ||
+        compact.find("\"name\":\"Attack3\"")==std::string::npos ||
+        compact.find("\"name\":\"Range3\"")==std::string::npos) return false;
+    auto first = compact.find(old);
+    if (first==std::string::npos) return false;
+    auto second = compact.find(old,first+old.size());
+    if (second==std::string::npos || compact.find(old,second+old.size())!=std::string::npos)
+        return false;
+    auto a=json.find("72920"), b=json.rfind("72920");
+    if (a==std::string::npos || a==b || json.find("72920",a+5)!=b) return false;
+    for (auto offset : {b,a}) {
+        auto comma=json.find_first_not_of(" \t\r\n",offset+5);
+        if (comma==std::string::npos || json[comma]!=',') return false;
+        json.erase(offset,comma+1-offset);
+    }
+    return true;
+}
 void repair(bool missingOnly) {
     if (folder.empty() || !folder.is_absolute())
         return;
@@ -151,14 +191,26 @@ void repair(bool missingOnly) {
             message = "Install Reffect first.";
         return;
     }
+    std::string upgrade;
     if (fs::exists(target, ec)) {
-        if (missingOnly)
-            return;
+        if (missingOnly) {
+            auto bytes=fs::file_size(target,ec);
+            if (ec || bytes>512*1024) return;
+            std::ifstream in(target, std::ios::binary);
+            upgrade.resize(size_t(bytes));
+            if (!in.read(upgrade.data(),bytes) || !upgradeSpear(upgrade)) return;
+        }
         auto backup = folder / ("Link-before-repair-" + std::to_string(GetTickCount64()) + ".json.bak");
         if (!fs::copy_file(target, backup, ec)) {
             message = "Cannot back up the pack. No change made.";
             return;
         }
+    }
+    if (!upgrade.empty()) {
+        message = atomicWrite(target,upgrade.data(),upgrade.size())
+                    ? "Ranger spear tracking updated. Reload Reffect if it was already running."
+                    : "Could not update Cadence Link.";
+        return;
     }
     message = atomicWrite(target, packData, sizeof(packData) - 1)
                   ? "Pack installed. Reload Reffect to activate it."

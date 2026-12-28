@@ -527,59 +527,179 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  Liquid Crystal  /  0.5.6");
+    TextUnformatted("Cadence  /  0.5.9");
     studio();
     auto before = cfg;
-    Checkbox("Enable Cadence", &cfg.enabled);
-    pointerArt::optionsPanel();
-    if (Button("Live")) {
-        placement = false;
-        mode = Live;
-        clearLive();
+    auto slide = [](const char *s, int &n, int lo, int hi) {
+        return SliderInt(s, &n, lo, hi, "%d", ImGuiSliderFlags_AlwaysClamp);
+    };
+    if (BeginTabBar("CadenceTabs")) {
+        if (BeginTabItem("Main")) {
+            Checkbox("Enable Cadence", &cfg.enabled);
+            Combo("Display", &cfg.cursor.display, "Crystal only\0Cursor only\0Crystal and cursor\0");
+            Separator();
+            if (Button("Live")) {
+                placement = false;
+                mode = Live;
+                clearLive();
+            }
+            SameLine();
+            if (Button("Test loop")) {
+                placement = false;
+                mode = Loop;
+                selectStage(0, GetTickCount64());
+            }
+            SameLine();
+            if (Button("Idle")) {
+                mode = Idle;
+                selectStage(0, GetTickCount64());
+            }
+            SameLine();
+            if (Button("Interrupt")) {
+                mode = Broken;
+                start = GetTickCount64();
+            }
+            Text("Mode: %s", mode == Live ? "Live - last observed attack" : "TEST - simulated");
+            if (usingLink()) {
+                if (mode != Live)
+                    TextUnformatted("Select Live to monitor Cadence Link.");
+                else if (!cfg.enabled)
+                    TextUnformatted("Enable Cadence to monitor Cadence Link.");
+                else if (linkState.sample.connected) {
+                    Text("Cadence Link connected | Last stage: %u | Triggers: %u", linkState.last, linkState.pulses);
+                    TextUnformatted(linkState.sample.pending   ? "Queued or casting"
+                                    : linkState.sample.visible ? "Chain ready"
+                                                               : "Waiting for a supported chain");
+                } else
+                    TextWrapped(
+                        "Waiting for Cadence Link. Enable Reffect and its Cadence Link pack, then enter gameplay.");
+            } else {
+                Text("RTAPI self: %u | Last skill: %u | Matched: %u", feed.self, feed.last, feed.id);
+                Text("Last cast: %u | Last hit: %u | Last match via %s", feed.lastCast, feed.lastHit, feed.source);
+                Text("RTAPI starts (own/total): %u/%u | Arc uses: %u | Accepted casts: %u", stats.rtOwn,
+                     stats.rtBegin, stats.arcUse, stats.matched);
+                if (!cfg.hits && !cfg.autoHits && feed.lastHit && !feed.lastCast)
+                    TextWrapped("Hits received, but no player cast signal. Cast only ignores all damage.");
+                else if (!feed.self && !feed.lastHit && !feed.lastCast)
+                    TextWrapped(
+                        "Waiting for player events. Check RealTime API or ArcDPS in Nexus. If needed, change maps.");
+                else if (!feed.id && (feed.lastHit || feed.lastCast))
+                    TextWrapped("No matching chain yet. Check the skill IDs under Live tracking.");
+            }
+            if (CollapsingHeader("Live tracking")) {
+                TextWrapped("Reffect Pending tracks queued or casting skills in the Cadence Link pack. It can fire "
+                            "before a cast starts. Damage is ignored in this mode.");
+                int input = usingLink() ? 3 : cfg.hits ? 2 : cfg.autoHits ? 0 : 1;
+                if (Combo("Attack detection", &input,
+                          "Auto (cast or hit)\0Cast only\0Direct hit only\0Reffect Pending\0")) {
+                    cfg.hits = input == 2;
+                    cfg.autoHits = input == 3 ? 2 : input == 0;
+                    linkState = {};
+                    feed = {feed.self};
+                }
+                slide("Attack timeout (ms)", cfg.ttl, 250, 4000);
+                if (usingLink())
+                    TextWrapped("The pack uses the built-in three-stage chains. Manual IDs apply to other modes.");
+                else {
+                    if (Checkbox("Use manual skill IDs only", &cfg.custom))
+                        feed = {feed.self};
+                    if (cfg.custom)
+                        for (int i = 0; i < cfg.count; i++) {
+                            PushID(i);
+                            if (InputInt("Skill ID", &cfg.ids[i]))
+                                feed = {feed.self};
+                            PopID();
+                        }
+                }
+            }
+            if (slide("Test / manual chain length", cfg.count, 1, 5)) {
+                edit = stage = prior = 0;
+                feed = {feed.self};
+            }
+            slide("Test interval (ms)", cfg.period, 200, 1400);
+            if (CollapsingHeader("Settings")) {
+                toggle("Show Nexus Quick Access icon", cfg.showIcon);
+                TextWrapped("Click the crystal on the Nexus bar to open or close Cadence settings.");
+                toggle("Autosave changes", cfg.fx.autosave);
+                if (Button("Repair Cadence Link"))
+                    repair(false);
+                TextWrapped("Repair saves a backup before replacing the companion pack. Reload Reffect afterwards.");
+            }
+            EndTabItem();
+        }
+        if (BeginTabItem("Profession cursor")) {
+            pointerArt::optionsPanel();
+            EndTabItem();
+        }
+        if (BeginTabItem("Crystal")) {
+            crystalStudio();
+            if (CollapsingHeader("Crystal position")) {
+                bool follow = cfg.follow != 0;
+                if (Checkbox("Crystal follows mouse", &follow))
+                    cfg.follow = follow;
+                if (cfg.follow) {
+                    SliderInt("Crystal X offset", &cfg.dx, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
+                    SliderInt("Crystal Y offset", &cfg.dy, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
+                } else {
+                    SliderInt("Horizontal offset", &cfg.x, -int(GetIO().DisplaySize.x / 2),
+                              int(GetIO().DisplaySize.x / 2), "%d px", ImGuiSliderFlags_AlwaysClamp);
+                    SliderInt("Vertical offset", &cfg.y, -int(GetIO().DisplaySize.y / 2), int(GetIO().DisplaySize.y / 2),
+                              "%d px", ImGuiSliderFlags_AlwaysClamp);
+                }
+            }
+            slide("Height (px)", cfg.size, 24, 180);
+            Checkbox("Stage number", &cfg.number);
+            if (CollapsingHeader("Attack animation")) {
+                for (int i = 0; i < cfg.count; i++) {
+                    if (i)
+                        SameLine();
+                    char buf[] = "AA 1";
+                    buf[3] += char(i);
+                    if (Button(buf)) {
+                        edit = i;
+                        mode = Single;
+                        selectStage(i, GetTickCount64());
+                    }
+                }
+                if (Button("Copy stage")) {
+                    clipboardMotion = cfg.m[edit];
+                    copied = true;
+                }
+                SameLine();
+                if (Button("Paste stage") && copied)
+                    cfg.m[edit] = clipboardMotion;
+                SameLine();
+                if (Button("Apply to all")) {
+                    auto m = cfg.m[edit];
+                    for (auto &target : cfg.m)
+                        target = m;
+                }
+                Text("Editing AA %d", edit + 1);
+                auto &m = cfg.m[edit];
+                ColorEdit3("Color", m.rgb);
+                slide("Size (%)", m.scale, 50, 150);
+                slide("Morph (ms)", m.morph, 0, 400);
+                slide("Smoothing (%)", m.smooth, 0, 100);
+                slide("Color blend (ms)", m.fade, 0, 400);
+                slide("Pulse (%)", m.pulse, 0, 40);
+                slide("Pulse time (ms)", m.duration, 50, 500);
+            }
+            if (CollapsingHeader("Movement and effects")) {
+                slide("Idle breathing", cfg.breath, 0, 25);
+                slide("Float", cfg.hover, 0, 18);
+                slide("Trail particles", cfg.trail, 0, 40);
+                slide("Tilt", cfg.tilt, 0, 35);
+                Checkbox("Final stage shockwave", &cfg.wave);
+                slide("Shatter", cfg.burst, 0, 100);
+                slide("Wave time (ms)", cfg.waveMs, 100, 700);
+                slide("Test recoil", cfg.recoil, 0, 90);
+                slide("Test recovery (ms)", cfg.recover, 100, 800);
+            }
+            EndTabItem();
+        }
+        EndTabBar();
     }
-    SameLine();
-    if (Button("Test loop")) {
-        placement = false;
-        mode = Loop;
-        selectStage(0, GetTickCount64());
-    }
-    SameLine();
-    if (Button("Idle")) {
-        mode = Idle;
-        selectStage(0, GetTickCount64());
-    }
-    SameLine();
-    if (Button("Interrupt")) {
-        mode = Broken;
-        start = GetTickCount64();
-    }
-    Text("Mode: %s", mode == Live ? "Live - last observed attack" : "TEST - simulated");
-    if (usingLink()) {
-        if (mode != Live)
-            TextUnformatted("Select Live to monitor Cadence Link.");
-        else if (!cfg.enabled)
-            TextUnformatted("Enable Cadence to monitor Cadence Link.");
-        else if (linkState.sample.connected) {
-            Text("Cadence Link connected | Last stage: %u | Triggers: %u", linkState.last, linkState.pulses);
-            TextUnformatted(linkState.sample.pending   ? "Queued or casting"
-                            : linkState.sample.visible ? "Chain ready"
-                                                       : "Waiting for a supported chain");
-        } else
-            TextWrapped(
-                "Waiting for Cadence Link. Enable Reffect and its Cadence Link pack, then enter gameplay.");
-    } else {
-        Text("RTAPI self: %u | Last skill: %u | Matched: %u", feed.self, feed.last, feed.id);
-        Text("Last cast: %u | Last hit: %u | Last match via %s", feed.lastCast, feed.lastHit, feed.source);
-        Text("RTAPI starts (own/total): %u/%u | Arc uses: %u | Accepted casts: %u", stats.rtOwn,
-             stats.rtBegin, stats.arcUse, stats.matched);
-        if (!cfg.hits && !cfg.autoHits && feed.lastHit && !feed.lastCast)
-            TextWrapped("Hits received, but no player cast signal. Cast only ignores all damage.");
-        else if (!feed.self && !feed.lastHit && !feed.lastCast)
-            TextWrapped(
-                "Waiting for player events. Check RealTime API or ArcDPS in Nexus. If needed, change maps.");
-        else if (!feed.id && (feed.lastHit || feed.lastCast))
-            TextWrapped("No matching chain yet. Check the skill IDs under Live tracking.");
-    }
+    Separator();
     if (Button("Save settings")) {
         commit();
         dirty = !save();
@@ -598,106 +718,10 @@ void options() {
         SameLine();
         TextUnformatted("Saved");
     }
-    if (CollapsingHeader("Crystal position")) {
-        bool follow = cfg.follow != 0;
-        if (Checkbox("Crystal follows mouse", &follow))
-            cfg.follow = follow;
-        if (cfg.follow) {
-            SliderInt("Crystal X offset", &cfg.dx, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
-            SliderInt("Crystal Y offset", &cfg.dy, -500, 500, "%d px", ImGuiSliderFlags_AlwaysClamp);
-        } else {
-            SliderInt("Horizontal offset", &cfg.x, -int(GetIO().DisplaySize.x / 2),
-                      int(GetIO().DisplaySize.x / 2), "%d px", ImGuiSliderFlags_AlwaysClamp);
-            SliderInt("Vertical offset", &cfg.y, -int(GetIO().DisplaySize.y / 2), int(GetIO().DisplaySize.y / 2),
-                      "%d px", ImGuiSliderFlags_AlwaysClamp);
-        }
-    }
-    auto slide = [](const char *s, int &n, int lo, int hi) {
-        return SliderInt(s, &n, lo, hi, "%d", ImGuiSliderFlags_AlwaysClamp);
-    };
-    slide("Height (px)", cfg.size, 24, 180);
-    Checkbox("Stage number", &cfg.number);
-    if (CollapsingHeader("Live tracking")) {
-        TextWrapped("Reffect Pending tracks queued or casting skills in the Cadence Link pack. It can fire "
-                    "before a cast starts. Damage is ignored in this mode.");
-        int input = usingLink() ? 3 : cfg.hits ? 2 : cfg.autoHits ? 0 : 1;
-        if (Combo("Attack detection", &input,
-                  "Auto (cast or hit)\0Cast only\0Direct hit only\0Reffect Pending\0")) {
-            cfg.hits = input == 2;
-            cfg.autoHits = input == 3 ? 2 : input == 0;
-            linkState = {};
-            feed = {feed.self};
-        }
-        slide("Attack timeout (ms)", cfg.ttl, 250, 4000);
-        if (usingLink())
-            TextWrapped("The pack uses the built-in three-stage chains. Manual IDs apply to other modes.");
-        else {
-            if (Checkbox("Use manual skill IDs only", &cfg.custom))
-                feed = {feed.self};
-            if (cfg.custom)
-                for (int i = 0; i < cfg.count; i++) {
-                    PushID(i);
-                    if (InputInt("Skill ID", &cfg.ids[i]))
-                        feed = {feed.self};
-                    PopID();
-                }
-        }
-    }
-    if (slide("Test / manual chain length", cfg.count, 1, 5)) {
-        edit = stage = prior = 0;
-        feed = {feed.self};
-    }
-    slide("Test interval (ms)", cfg.period, 200, 1400);
-    if (CollapsingHeader("Attack animation")) {
-        for (int i = 0; i < cfg.count; i++) {
-            if (i)
-                SameLine();
-            char buf[] = "AA 1";
-            buf[3] += char(i);
-            if (Button(buf)) {
-                edit = i;
-                mode = Single;
-                selectStage(i, GetTickCount64());
-            }
-        }
-        if (Button("Copy stage")) {
-            clipboardMotion = cfg.m[edit];
-            copied = true;
-        }
-        SameLine();
-        if (Button("Paste stage") && copied)
-            cfg.m[edit] = clipboardMotion;
-        SameLine();
-        if (Button("Apply to all")) {
-            auto m = cfg.m[edit];
-            for (auto &target : cfg.m)
-                target = m;
-        }
-        Text("Editing AA %d", edit + 1);
-        auto &m = cfg.m[edit];
-        ColorEdit3("Color", m.rgb);
-        slide("Size (%)", m.scale, 50, 150);
-        slide("Morph (ms)", m.morph, 0, 400);
-        slide("Smoothing (%)", m.smooth, 0, 100);
-        slide("Color blend (ms)", m.fade, 0, 400);
-        slide("Pulse (%)", m.pulse, 0, 40);
-        slide("Pulse time (ms)", m.duration, 50, 500);
-    }
-    if (CollapsingHeader("Movement and effects")) {
-        slide("Idle breathing", cfg.breath, 0, 25);
-        slide("Float", cfg.hover, 0, 18);
-        slide("Trail particles", cfg.trail, 0, 40);
-        slide("Tilt", cfg.tilt, 0, 35);
-        Checkbox("Final stage shockwave", &cfg.wave);
-        slide("Shatter", cfg.burst, 0, 100);
-        slide("Wave time (ms)", cfg.waveMs, 100, 700);
-        slide("Test recoil", cfg.recoil, 0, 90);
-        slide("Test recovery (ms)", cfg.recover, 100, 800);
-    }
     if (before.custom != cfg.custom || before.count != cfg.count || before.autoHits != cfg.autoHits ||
         before.hits != cfg.hits || memcmp(before.ids, cfg.ids, sizeof cfg.ids))
         clearLive();
-    if (!placement)
+    if (!placement || !same(before, cfg))
         remember(before, IsAnyItemActive());
 }
 void load(AddonAPI_t *a) {
@@ -738,7 +762,7 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-056.bin";
+        path = folder / "settings-058.bin";
         restoreDefault();
         repair(true);
     }
@@ -769,7 +793,7 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 5, 6, 0},
+        "Cadence",  {0, 5, 9, 0},
         "Gabe",     "Auto-attack crystal and animated profession cursors.",
         load,       unload,
         AF_None,    UP_GitHub,

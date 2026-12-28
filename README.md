@@ -5,9 +5,29 @@
 
 Track your auto-attack chain with a crystal, an animated profession cursor, or both. Cadence starts in crystal-only mode and preserves your settings when you upgrade.
 
-**[Download Cadence v0.5.6 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.5.6/Cadence-v0.5.6-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.5.6)
+**[Download Cadence v0.5.9 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.5.9/Cadence-v0.5.9-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.5.9)
 
-## New in v0.5.6
+## New in v0.5.9
+
+Choose **Main > Display** to show the crystal, profession cursor, or both. Open the **Profession cursor** and **Crystal** tabs to customize them separately.
+
+- **Keep cursor visible during camera drag** shows the animated cursor where you pressed the left or right button while GW2 hides the pointer. This option starts off.
+- **Cancel animation** shows four red arcs that shrink and fade over 320 ms. Restarts, skipped stages, weapon swaps and timeouts can break a chain. Use **Preview only > Cancel** to see the effect. It starts enabled and estimates interruptions from observed stages.
+- Cadence responds to recognized pointer changes immediately to reduce flashes of the native cursor.
+
+### Hammer and spear chains
+
+Tracking follows the skill IDs, so specializations sharing these attacks use the same mapping. Standalone attacks and ambushes do not advance the chains below.
+
+| Weapon | Three-stage attacks covered by offline tests |
+| --- | --- |
+| Hammer | Guardian, Warrior, Engineer, Ranger, Elementalist in Water |
+| Land spear | Engineer, Ranger in melee, Mesmer, Necromancer |
+| Underwater spear | Warrior, Ranger, Thief, Mesmer, Necromancer |
+
+Ranger's ranged Bee's Sting no longer triggers stage three. The melee finisher is Cheetah's Strike. On upgrade, Cadence backs up and patches the two matching stock lists in Cadence Link. Reload Reffect if it was already running. For customized lists, remove 72920 from Attack 3 and Range 3 or use **Main > Settings > Repair Cadence Link** to reset the pack.
+
+### Profession cursor preview
 
 ![All nine profession cursors showing target readiness, combat, chain completion and interactions](media/profession-cursors.gif)
 
@@ -27,7 +47,7 @@ Cadence recognizes 27 reference appearances automatically. Check **Profession cu
 
 Enable **Chain completion ring** and adjust **Finish pulse size** from 50% to 200%. Hover over the slider to preview the ring. At 100%, it matches the previous size. Cursor and crystal sizes are independent.
 
-Cadence imports your settings from `settings-050.bin` and saves changes to `settings-056.bin`. The old file stays available for rollback.
+Cadence keeps the v0.5.8 settings format (`settings-058.bin`) and imports earlier settings if needed.
 
 ## Installation
 
@@ -38,26 +58,26 @@ Cadence imports your settings from `settings-050.bin` and saves changes to `sett
 
 ## Automatic DLL updates
 
-For versions earlier than v0.5.4, install v0.5.6 manually once. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Keep your existing Cadence Link pack unless a future release asks you to update it.
+For versions earlier than v0.5.4, install v0.5.9 manually once. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Keep your existing Cadence Link pack unless a future release asks you to update it.
 
 ## Profession cursors
 
-Choose **Display > Cursor only** or **Crystal and cursor**. Either option replaces the native pointer inside GW2. **Crystal only** restores the game pointer. Under **Profession cursor**, leave **Profession** on Automatic or pick a design. Adjust size and animation speed and use the preview to compare states.
+Choose **Main > Display > Cursor only** or **Crystal and cursor**. Either option replaces the native pointer inside GW2. **Crystal only** restores the game pointer. Under **Profession cursor**, leave **Profession** on Automatic or pick a design. Adjust size and animation speed and use the preview to compare states.
 
 - Each profession has a distinct cursor, including Clawmark for Warrior and Living Flame for Elementalist.
 - Outside combat, a detail lights up when Cadence Link reports a living target in weapon range. Friendly targets may qualify.
 - The cursor changes with each attack stage. A ring in the selected cursor's color marks a complete ordered sequence. This follows the tracking signal and does not confirm damage.
-- The game controls when the pointer is hidden during camera movement. Crystal visibility and positioning are independent of cursor replacement.
+- With camera drag visibility off, the cursor hides normally during camera movement. Crystal visibility and positioning are independent of cursor replacement.
 
 ## Nexus Quick Access
 
 Click the blue crystal on the Nexus bar to open Cadence settings. Click again to close the window. You can also close it with Escape or the window close button. The icon is enabled by default and works even when the HUD crystal is hidden.
 
-To hide or restore the shortcut, open **Nexus > Options > Cadence > Settings** and switch **Show Nexus Quick Access icon** off or on. This leaves **Enable Cadence** unchanged. You can optionally assign a keyboard shortcut in Nexus. No default key is assigned.
+To hide or restore the shortcut, open **Nexus > Options > Cadence > Main > Settings** and switch **Show Nexus Quick Access icon** off or on. This leaves **Enable Cadence** unchanged. You can optionally assign a keyboard shortcut in Nexus. No default key is assigned.
 
 ## Reading the crystal
 
-The default Reffect mode tracks 193 skill IDs across three stages. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires ArcDPS or RealTime API to report a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
+The default Reffect mode tracks 192 skill IDs across three stages. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires ArcDPS or RealTime API to report a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
 
 - **Position** the crystal by dragging it or enable **Crystal position > Crystal follows mouse** and adjust the offsets.
 - **Customize** each stage's color, size, morph, pulse and motion. Use the crystal preview to see changes.

@@ -20,8 +20,8 @@ int main() {
     auto d = get();
     assert(d && d->Signature == 0x43414437 && d->Provider == UP_GitHub);
     assert(d->UpdateLink && std::string(d->UpdateLink) == "https://github.com/gabrielb357/Cadence");
-    assert(d->Version.Major == 0 && d->Version.Minor == 5 && d->Version.Build == 6 && !d->Version.Revision);
-    puts("PASS: v0.5.6 DLL signature, version and Nexus GitHub updater metadata");
+    assert(d->Version.Major == 0 && d->Version.Minor == 5 && d->Version.Build == 9 && !d->Version.Revision);
+    puts("PASS: v0.5.9 DLL signature, version and Nexus GitHub updater metadata");
     AddonAPI_t a{};
     a.ImguiContext = ImGui::CreateContext();
     a.ImguiMalloc = (void *)+[](size_t n, void *) { return malloc(n); };

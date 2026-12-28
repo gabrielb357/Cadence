@@ -17,23 +17,23 @@ void studio() {
         clearLive();
         edit = stage = prior = 0;
     }
-    SameLine();
+    if (!message.empty())
+        TextWrapped("%s", message.c_str());
+}
+void crystalStudio() {
+
     if (Button(placement ? "Done positioning" : "Drag crystal")) {
         dragStarted = false;
         placement = !placement;
         if (placement) {
-            auto c = cfg;
             cfg.follow = 0;
             cfg.enabled = true;
-            remember(c, false);
             mode = Live;
         }
     }
     if (placement)
         TextWrapped("Drag the crystal, then release. Fixed positioning is active. Escape exits.");
-    if (!message.empty())
-        TextWrapped("%s", message.c_str());
-    auto initial = cfg;
+
     if (CollapsingHeader("Combat feedback")) {
         toggle("Recoil on an incomplete sequence", cfg.fx.recoil);
         toggle("Green ring on final strike", cfg.fx.confirm);
@@ -75,16 +75,6 @@ void studio() {
               true, true, true);
         PopID();
     }
-    if (CollapsingHeader("Settings")) {
-        toggle("Show Nexus Quick Access icon", cfg.showIcon);
-        TextWrapped("Click the crystal on the Nexus bar to open or close Cadence settings.");
-        toggle("Autosave changes", cfg.fx.autosave);
-        if (Button("Repair Cadence Link"))
-            repair(false);
-        TextWrapped("Repair saves a backup before replacing the companion pack. Reload Reffect afterwards.");
-    }
-    if (!same(initial, cfg))
-        remember(initial, IsAnyItemActive());
     if (CollapsingHeader("Crystal preview")) {
         auto p = GetCursorScreenPos();
         float width = GetContentRegionAvail().x;

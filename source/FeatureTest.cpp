@@ -2,6 +2,42 @@
 #include <cassert>
 #include <cstdio>
 int main() {
+    // Test skill events and the actual Reffect stage groups independently.
+    const unsigned chains[][3] = {
+        {9159,9160,9161}, {14358,14384,14385}, {30501,29785,30489},
+        {63118,63222,63337}, {62865,62694,62862}, // water hammer
+        {72944,73109,73001}, {72922,73112,73087}, {73154,73066,73095}, {73012,73040,73047},
+        {14437,14438,14439}, {12553,12555,12556}, {13119,13120,13121},
+        {10315,10316,10317}, {10692,10693,10617}
+    };
+    std::string pack(packData);
+    for (auto &chain : chains) {
+        combat::Sequence seq{};
+        linkpack::Tracker tracker{};
+        feed={}; cfg.autoHits=0;
+        for (int i=0;i<3;i++) {
+            auto id=chain[i];
+            assert(position(id)==i+1);
+            observe(id,false,"test");
+            assert(feed.stage==i && feed.id==id);
+            auto begin=pack.find("\"name\":\"Attack "+to_string(i+1)+"\"");
+            assert(begin!=string::npos);
+            auto ids=pack.find("\"ids\":[",pack.find("\"trigger\":",begin));
+            assert(ids!=string::npos);
+            auto group=","+pack.substr(ids+7,pack.find(']',ids)-ids-7)+",";
+            assert(group.find(","+to_string(id)+",")!=string::npos);
+            linkpack::Sample sample{};
+            sample.connected=true; sample.pending=1u<<i;
+            int stageIndex=tracker.update(sample);
+            assert(stageIndex==i && tracker.update(sample)==-1);
+            seq.pulse(stageIndex,3,100+i*700,1250);
+        }
+        assert(seq.finalAt==1500 && seq.fracture==0);
+    }
+    for (unsigned solo : {72920,72958,73055,73145,73015,28549,62683,62747,62925,63438})
+        assert(!position(solo) && pack.find(to_string(solo))==string::npos);
+    cfg={}; feed={}; stats={};
+    puts("PASS: 14 hammer and spear chains, standalone attacks excluded");
     if (fs::exists("migration.bin")) {
         Setup migrated{};
         assert(read040("migration.bin", migrated));
@@ -53,7 +89,38 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-056.bin";
+    path = folder / "settings-058.bin";
+    {
+        Setup057 old{};
+        old.cursorCancel=0; old.cursor.display=2; old.cursor.profession=7;
+        assert(atomicWrite(folder/"settings-057.bin",&old,sizeof old));
+        restoreDefault();
+        assert(!cfg.cameraCursor && !memcmp(&cfg,&old,sizeof old));
+        cfg.cameraCursor=1; assert(save()); cfg={}; restoreDefault();
+        assert(cfg.cameraCursor && !memcmp(&cfg,&old,sizeof old));
+        cfg.cameraCursor=2; assert(!valid(cfg));
+        fs::remove(path); fs::remove(folder/"settings-057.bin"); cfg={};
+    }
+    assert(pointerArt::cancelPhase(2401,log.fracture,log.finalAt)==0);
+    assert(pointerArt::cancelPhase(2720,2401,900)>0);
+    assert(pointerArt::cancelPhase(2721,2401,900)<0);
+    assert(pointerArt::cancelPhase(2500,2401,2499)<0);
+    assert(pointerArt::cancelPhase(2500,0,0)<0);
+    {
+        Setup056 old{};
+        old.cursorPulsePercent=165;
+        ifstream installed("installed056.bin",ios::binary);
+        if(installed) assert(installed.read((char*)&old,sizeof old));
+        assert(atomicWrite(folder/"settings-056.bin",&old,sizeof old));
+        restoreDefault();
+        assert(!memcmp(&old,&cfg,sizeof old) && cfg.cursorCancel==1);
+        cfg.cursorCancel=0;
+        assert(pointerArt::cancelPhase(2500,2401,0)<0 && save());
+        cfg={}; restoreDefault();
+        assert(!cfg.cursorCancel && !memcmp(&old,&cfg,sizeof old));
+        fs::remove(path); fs::remove(folder/"settings-056.bin"); cfg={};
+    }
+    puts("PASS: cancel timing, finish priority, v0.5.6 migration and toggle persistence");
     if (fs::exists("installed047.bin")) {
         fs::copy_file("installed047.bin",folder/"settings-047.bin");
         restoreDefault();
@@ -196,6 +263,28 @@ int main() {
         auto prev = SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
         auto arrow = GetCursor();
         n::window=wnd;n::registered=true;n::refresh=RegisterWindowMessageW(L"CadenceTestRefresh");
+        ImVec2 tip{}, display{128,128};
+        RECT client{};
+        assert(GetClientRect(wnd,&client) && client.right>8 && client.bottom>8);
+        assert(n::callback(wnd,WM_RBUTTONDOWN,0,MAKELPARAM(4,8))==WM_RBUTTONDOWN);
+        assert(!pointerArt::cameraTip(false,display,tip));
+        cfg.cameraCursor=1;
+        assert(!pointerArt::cameraTip(true,display,tip));
+        assert(pointerArt::cameraTip(false,display,tip));
+        assert(tip.x==512.f/client.right && tip.y==1024.f/client.bottom);
+        n::callback(wnd,WM_LBUTTONDOWN,0,MAKELPARAM(1,2));
+        n::callback(wnd,WM_RBUTTONUP,0,0);
+        assert(pointerArt::cameraTip(false,display,tip) && tip.x==512.f/client.right);
+        n::callback(wnd,WM_LBUTTONUP,0,0);
+        assert(!pointerArt::cameraTip(false,display,tip));
+        for(UINT msg : {WM_CAPTURECHANGED, WM_KILLFOCUS, WM_CANCELMODE, WM_ACTIVATEAPP}) {
+            n::callback(wnd,WM_LBUTTONDOWN,0,MAKELPARAM(2,3));
+            assert(pointerArt::cameraTip(false,display,tip));
+            n::callback(wnd,msg,0,0);
+            assert(!pointerArt::cameraTip(false,display,tip));
+        }
+        cfg.cameraCursor=0;
+        puts("PASS: camera drag toggle, anchor scaling, both buttons, release, capture loss and focus");
         for(int i=0;i<140;i++){
             n::update(i,64,100+i,GetCursor());
             assert(n::apply()&&GetCursor()==n::wanted);
@@ -225,6 +314,10 @@ int main() {
         assert(n::recheck(true) && GetCursor()==n::wanted && n::repairs==1);
         n::movePending=false;
         auto activeCursor=GetCursor();
+        SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32644)));
+        assert(n::recheck(false) && n::desired==ctx::Kind::Horizontal && GetCursor()==n::wanted);
+        SetCursor(arrow);
+        assert(n::recheck(false) && n::desired==ctx::Kind::Pointer && GetCursor()==activeCursor);
         for(UINT event : {WM_RBUTTONDOWN,WM_MOUSEMOVE,WM_CAPTURECHANGED,WM_RBUTTONUP,
                           WM_LBUTTONDOWN,WM_MOUSEMOVE,WM_LBUTTONUP}){
             assert(n::callback(wnd,event,MK_RBUTTON,0)==event);
@@ -275,6 +368,8 @@ int main() {
         puts("PASS: installed 0.4.4 settings migration and independent opacity persistence");
         cfg = {};
     }
+    // Undo starts from defaults even if only some migration fixtures are present.
+    cfg = {};
     cfg.autoHits = 2;
     cfg.x = -137;
     assert(save());
@@ -296,6 +391,19 @@ int main() {
     repair(true);
     auto file = folder.parent_path() / "reffect" / "packs" / "Cadence Link.json";
     assert(fs::file_size(file) == sizeof(packData) - 1);
+    auto oldPack=pack;
+    for (int i=0;i<2;++i)
+        oldPack.insert(oldPack.find("72051,73001")+6,"72920,");
+    assert(atomicWrite(file,oldPack.data(),oldPack.size()));
+    repair(true);
+    assert(fs::file_size(file)==pack.size());
+    if (fs::exists("legacy-link.json")) {
+        fs::copy_file("legacy-link.json",file,fs::copy_options::overwrite_existing);
+        repair(true);
+        ifstream input(file,ios::binary);
+        string upgraded((istreambuf_iterator<char>(input)),{});
+        assert(upgraded.find("72920")==string::npos && !upgradeSpear(upgraded));
+    }
     ofstream(file) << "custom";
     repair(true);
     assert(fs::file_size(file) == 6);
@@ -523,6 +631,11 @@ int main() {
         assert(found);
     }
     puts("PASS: profession-colored ring vertices on all nine cursor designs");
+    int vertices=list->VtxBuffer.Size;
+    pointerArt::brokenRing(list,{80,80},64,-1);
+    assert(list->VtxBuffer.Size==vertices);
+    pointerArt::brokenRing(list,{80,80},64,.5f);
+    assert(list->VtxBuffer.Size>vertices);
     float lastRadius = 0.f;
     for (int percent : {50, 100, 200}) {
         cfg.cursorPulsePercent = percent;

@@ -178,7 +178,6 @@ case 72044: return 2;
 case 72049: return 3;
 case 72051: return 3;
 case 72088: return 1;
-case 72920: return 3;
 case 72922: return 1;
 case 72944: return 1;
 case 73001: return 3;
