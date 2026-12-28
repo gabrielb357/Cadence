@@ -5,7 +5,29 @@
 
 Track your auto-attack chain with a crystal, an animated profession cursor, or both. Cadence starts in crystal-only mode and preserves your settings when you upgrade.
 
-**[Download Cadence v0.5.4 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.5.4/Cadence-v0.5.4-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.5.4)
+**[Download Cadence v0.5.6 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.5.6/Cadence-v0.5.6-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.5.6)
+
+## New in v0.5.6
+
+![All nine profession cursors showing target readiness, combat, chain completion and interactions](media/profession-cursors.gif)
+
+*Simulated sequence rendered with Cadence's cursor artwork. In game, you see one cursor at a time.*
+
+Cadence recognizes 27 reference appearances automatically. Check **Profession cursor > Automatic context** to see what it detected. No additional cursor addon is needed.
+
+| When you point at or use | What changes |
+| --- | --- |
+| Hostile or friendly target | Red or green outer glow with crossed swords or a shield. The cursor keeps its profession colors. |
+| NPC, usable object or downed player | Speech bubble, rotating gear, hand or pulsing revive cross |
+| Out-of-range or unavailable action | Muted colors and a red warning |
+| Ground targeting | Centered crosshair with a distinct invalid state |
+| Inventory and dye tools | Salvage, sample, apply and erase badges |
+| Interface controls | Dismiss, inspect, drag and four resize directions |
+| Unrecognized cursor | The native pointer remains visible |
+
+Enable **Chain completion ring** and adjust **Finish pulse size** from 50% to 200%. Hover over the slider to preview the ring. At 100%, it matches the previous size. Cursor and crystal sizes are independent.
+
+Cadence imports your settings from `settings-050.bin` and saves changes to `settings-056.bin`. The old file stays available for rollback.
 
 ## Installation
 
@@ -16,7 +38,7 @@ Track your auto-attack chain with a crystal, an animated profession cursor, or b
 
 ## Automatic DLL updates
 
-Install v0.5.4 manually once if you have an earlier build. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Keep your existing Cadence Link pack unless a future release asks you to update it.
+For versions earlier than v0.5.4, install v0.5.6 manually once. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Keep your existing Cadence Link pack unless a future release asks you to update it.
 
 ## Profession cursors
 
@@ -64,6 +86,6 @@ The script builds `Cadence.dll` and runs the mock Nexus and feature tests. Copy 
 
 ## Credits
 
-The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, and Dear ImGui. Third-party license notices are included in the release archive.
+Cursor recognition uses shape and color measurements from [the archived GW2 cursor references by Archomeda](https://github.com/Archomeda/gw2-yolomouse-cursors/tree/master/originals). The stage ID mapping is based on [Tempo by stormalize](https://github.com/stormalize/tempo). Cadence also uses Nexus, Reffect, and Dear ImGui. Third-party license notices are included in the release archive.
 
 Cadence is an independent community addon. It does not automate inputs. It is not affiliated with or endorsed by ArenaNet.

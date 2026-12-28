@@ -23,8 +23,10 @@ struct CursorPrefs {
     int display=0, profession=0, size=64, opacity=100, glow=35, outline=1, motion=100;
     int combat=1, attacks=1, confirm=1, oldMenus=1, offset=0, oldNative=1;
 };
-struct Setup : Setup047 { CursorPrefs cursor; };
-static_assert(sizeof(Setup)==400);
+struct Setup050 : Setup047 { CursorPrefs cursor; };
+static_assert(sizeof(Setup050)==400);
+struct Setup : Setup050 { int cursorPulsePercent = 100; };
+static_assert(sizeof(Setup)==404);
 Setup cfg;
 bool saved = false;
 fs::path folder;
@@ -33,6 +35,8 @@ constexpr char packData[] =
 #include "Pack.inc"
     ;
 bool valid(const Setup &c) {
+    if (c.cursorPulsePercent < 50 || c.cursorPulsePercent > 200)
+        return false;
     for (auto b : {&c.enabled, &c.number, &c.wave, &c.custom, &c.hits})
         if (*(const unsigned char *)b > 1)
             return false;
@@ -122,7 +126,8 @@ bool read040(const fs::path &file, Setup &out) {
     return true;
 }
 void restoreDefault() {
-    if (readSetup(path, cfg) || readSetup(folder / "settings-047.bin", cfg, sizeof(Setup047)) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
+    if (readSetup(path, cfg) || readSetup(folder / "settings-050.bin", cfg, sizeof(Setup050)) ||
+        readSetup(folder / "settings-047.bin", cfg, sizeof(Setup047)) || readSetup(folder / "settings-045.bin", cfg, sizeof(Setup046)))
         return;
     if (!readSetup(folder / "settings-041.bin", cfg, sizeof(Setup041)) &&
         !read040(folder / "default-040.bin", cfg) &&

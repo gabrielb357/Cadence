@@ -53,7 +53,7 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-050.bin";
+    path = folder / "settings-056.bin";
     if (fs::exists("installed047.bin")) {
         fs::copy_file("installed047.bin",folder/"settings-047.bin");
         restoreDefault();
@@ -97,7 +97,13 @@ int main() {
         assert(!pointerArt::allowed());
         if(fs::exists("installed051.bin")){
             Setup current{};
-            assert(readSetup("installed051.bin",current));
+            assert(readSetup("installed051.bin",current,sizeof(Setup050)));
+            assert(current.cursorPulsePercent == 100);
+            fs::copy_file("installed051.bin",folder/"settings-050.bin");
+            restoreDefault();
+            assert(same(cfg,current));
+            fs::remove(folder/"settings-050.bin");
+            current.cursorPulsePercent = 175;
             assert(atomicWrite("copy051.bin",&current,sizeof current));
             Setup check{};
             assert(readSetup("copy051.bin",check) && same(check,current));
@@ -123,21 +129,95 @@ int main() {
             DeleteObject(info.hbmColor);DeleteObject(info.hbmMask);
             DestroyCursor(handle);
         }
-        HWND wnd=CreateWindowExW(0,L"STATIC",L"Cadence native cursor test",0,0,0,64,64,HWND_MESSAGE,nullptr,nullptr,nullptr);
+        namespace ctx = pointerArt::context;
+        assert(ctx::identify(LoadCursorW(nullptr, MAKEINTRESOURCEW(32513))) == ctx::Kind::Other);
+        for (unsigned id = 1; id <= 9; id++) {
+            auto base = n::create(pointerArt::sheet[id] * 96, 70);
+            ctx::Bitmap originalArt(base);
+            for (DWORD ink : {0xffff5954u, 0xff74ff93u}) {
+                ctx::Bitmap glow(base);
+                ctx::outerGlow(glow, ink);
+                int halo = 0;
+                for (size_t i = 0; i < glow.pixels.size(); ++i) {
+                    auto before = originalArt.pixels[i], after = glow.pixels[i];
+                    if ((before >> 24) >= 180)
+                        assert(before == after);
+                    if (!(before >> 24) && (after >> 24) > 8) {
+                        assert((after >> 24) < 128);
+                        assert(((after >> 16 & 255) > (after >> 8 & 255)) == (ink == 0xffff5954u));
+                        ++halo;
+                    }
+                }
+                assert(halo > 0);
+            }
+            for (auto &profile : ctx::profiles) {
+                auto k = profile.kind;
+                if (k == ctx::Kind::Pointer)
+                    continue;
+                auto h = ctx::decorate(base, k, pointerArt::accent[id], 7);
+                ctx::Bitmap b(h);
+                assert(h && b.n == 88 && b.icon.xHotspot == (ctx::precision(k) ? 44 : 8) &&
+                       b.icon.yHotspot == b.icon.xHotspot);
+                assert(b.pixels != ctx::Bitmap(base).pixels);
+                DestroyCursor(h);
+            }
+            DestroyCursor(base);
+        }
+        puts("PASS: all nine professions, 26 context variations, precise hotspots and text fallback");
+        // Optional offline regression corpus from Archomeda's originals directory.
+        if (fs::exists("../ref/255329.png")) {
+            int misses = 0, index = 0;
+            for (int file : {255329, 255330, 255331, 255332, 255333, 255334, 255335, 255337, 255338,
+                             255339, 255340, 255341, 255342, 255343, 255344, 255345, 255346, 255347,
+                             255348, 255351, 255352, 255353, 255356, 255357, 255358, 255359, 547823}) {
+                ifstream in("../ref/" + to_string(file) + ".png", ios::binary);
+                assert(in);
+                vector<BYTE> data(4);
+                data.insert(data.end(), istreambuf_iterator<char>(in), istreambuf_iterator<char>());
+                for (int px : {32, 48, 64, 96}) {
+                    auto h = (HCURSOR)CreateIconFromResourceEx(data.data(), DWORD(data.size()), FALSE,
+                                                               0x30000, px, px, LR_DEFAULTCOLOR);
+                    assert(h);
+                    auto actual = ctx::identify(h);
+                    if (int(actual) != index) {
+                        fprintf(stderr, "MISS %d at %d -> %s\n", file, px, ctx::labels[int(actual)]);
+                        misses++;
+                    }
+                    DestroyCursor(h);
+                }
+                index++;
+            }
+            assert(!misses);
+            puts("PASS: 27 native reference images at 32, 48, 64 and 96 px");
+        }
+        HWND wnd = CreateWindowExW(0, L"STATIC", L"Cadence native cursor test", 0, 0, 0, 64, 64, HWND_MESSAGE,
+                                   nullptr, nullptr, nullptr);
         assert(wnd);
-        auto prev=SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));
-        auto arrow=GetCursor();
+        auto prev = SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
+        auto arrow = GetCursor();
         n::window=wnd;n::registered=true;n::refresh=RegisterWindowMessageW(L"CadenceTestRefresh");
         for(int i=0;i<140;i++){
             n::update(i,64,100+i,GetCursor());
             assert(n::apply()&&GetCursor()==n::wanted);
         }
+        for(int systemId:{32644,32513,32512}){
+            auto system=LoadCursorW(nullptr,MAKEINTRESOURCEW(systemId));
+            SetCursor(system);
+            n::update(139,64,GetTickCount64(),system);
+            if (systemId == 32513) {
+                assert(!n::wanted && !n::apply() && GetCursor() == system);
+            } else {
+                assert(n::apply() && GetCursor() == n::wanted && n::original == system);
+                assert(n::desired == (systemId == 32644 ? ctx::Kind::Horizontal : ctx::Kind::Pointer));
+            }
+        }
         // Simulate the game setting its stock pointer after Nexus forwards movement.
         MSG msg{};
-        while(PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE)) {}
-        n::deadline=GetTickCount64()+10000;
-        for(int i=0;i<400;i++)
-            assert(n::callback(wnd,WM_MOUSEMOVE,0,0)==WM_MOUSEMOVE);
+        while (PeekMessageW(&msg, wnd, n::refresh, n::refresh, PM_REMOVE)) {
+        }
+        n::deadline = GetTickCount64() + 10000;
+        for (int i = 0; i < 400; i++)
+            assert(n::callback(wnd, WM_MOUSEMOVE, 0, 0) == WM_MOUSEMOVE);
         assert(n::moves==400 && n::movePending);
         SetCursor(arrow);
         assert(PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE) && msg.wParam==1);
@@ -443,6 +523,19 @@ int main() {
         assert(found);
     }
     puts("PASS: profession-colored ring vertices on all nine cursor designs");
+    float lastRadius = 0.f;
+    for (int percent : {50, 100, 200}) {
+        cfg.cursorPulsePercent = percent;
+        int first = list->VtxBuffer.Size;
+        pointerArt::ring(list, {80,80}, 64, 1, 0);
+        float extent = 0.f;
+        for (int i = first; i < list->VtxBuffer.Size; ++i)
+            extent = max(extent, list->VtxBuffer[i].pos.x - (80.f + .44f * 64));
+        assert(extent > lastRadius + 12.f);
+        lastRadius = extent;
+    }
+    cfg.cursorPulsePercent = 100;
+    puts("PASS: independent cursor finish pulse sizing at 50, 100 and 200 percent");
     assert(valid.eligible() && valid.swapReady && !valid.swapCooling);
     auto absent = valid;
     absent.target = false;

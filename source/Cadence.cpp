@@ -527,7 +527,7 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  Liquid Crystal  /  0.5.4");
+    TextUnformatted("Cadence  /  Liquid Crystal  /  0.5.6");
     studio();
     auto before = cfg;
     Checkbox("Enable Cadence", &cfg.enabled);
@@ -738,7 +738,7 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-050.bin";
+        path = folder / "settings-056.bin";
         restoreDefault();
         repair(true);
     }
@@ -769,7 +769,7 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 5, 4, 0},
+        "Cadence",  {0, 5, 6, 0},
         "Gabe",     "Auto-attack crystal and animated profession cursors.",
         load,       unload,
         AF_None,    UP_GitHub,

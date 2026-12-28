@@ -40,6 +40,7 @@ void ring(ImDrawList *d, ImVec2 tip, float size, unsigned id, float phase) {
     ImVec2 center(tip.x + .44f * size, tip.y + .5f * size);
     float fade = 1.f - phase * phase;
     float radius = size * (.53f + .2f * (1.f - (1.f - phase) * (1.f - phase)));
+    radius *= cfg.cursorPulsePercent / 100.f;
     float width = clamp(size * .035f, 1.6f, 4.f);
     unsigned rgb = accent[id];
     auto color = [&](int alpha) {
@@ -128,7 +129,7 @@ void draw(ULONGLONG now, int step, int count) {
     auto &p = cfg.cursor;
     int row = targetReady(step) ? 5 : rowFor(step, count, mode == Live ? env.inCombat : mode != Idle);
     unsigned id = max(1u, profession());
-    native::update(tileFor(id, row, now), p.size, now, visible ? info.hCursor : nullptr);
+    native::update(tileFor(id, row, now), p.size, now, visible ? info.hCursor : nullptr, accent[id]);
     requested = true;
     if (visible && !env.hidden && !placement) {
         // finalAt is set only by a complete, ordered chain. The crystal still uses flash (hit).
@@ -157,20 +158,26 @@ void optionsPanel() {
     Text("Design: %s", id ? names[id] : "Guardian (waiting for profession)");
     TextWrapped("The cursor lights up when a living target is in range outside combat. "
                 "A ring in the cursor's color marks a complete attack chain.");
+    if (p.display)
+        Text("Automatic context: %s", context::labels[int(native::detected.load())]);
     if (!native::registered || native::failed)
         TextWrapped("Native cursor unavailable.");
     else if (!p.display)
         TextWrapped("Choose a cursor mode under Display to enable it.");
     auto now = GetTickCount64();
     Combo("Preview only", &demo, "Cycle\0Out of combat\0Combat ready\0AA 1\0AA 2\0AA 3\0Target in range\0");
+    static bool sizing = false;
     int row = demo ? demo - 1 : int(now / 800 % 6);
     if (ready(now)) {
         auto at = GetCursorScreenPos();
-        float extent = min(100.f, GetContentRegionAvail().x * .48f);
-        Dummy({extent * 1.6f, extent * 1.6f});
-        ImVec2 tip(at.x + extent * .36f, at.y + extent * .30f);
+        float box = min(192.f, GetContentRegionAvail().x * .74f);
+        float extent = box / 3.2f;
+        Dummy({box, box});
+        ImVec2 tip(at.x + box * .5f - extent * .44f, at.y + box * .5f - extent * .5f);
         sprite(GetWindowDrawList(), tip, extent, now, row);
-        if (row == 4)
+        if (sizing && p.confirm)
+            ring(GetWindowDrawList(), tip, extent, max(1u,id), .45f);
+        else if (row == 4)
             ring(GetWindowDrawList(), tip, extent, max(1u,id), completionPhase(now, now - now % 800));
         SameLine();
         TextUnformatted(row == 0   ? "Peace"
@@ -189,6 +196,8 @@ void optionsPanel() {
     toggle("Combat changes", p.combat);
     toggle("Auto-attack stages", p.attacks);
     toggle("Chain completion ring", p.confirm);
+    SliderInt("Finish pulse size", &cfg.cursorPulsePercent, 50, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+    sizing = IsItemActive() || IsItemHovered();
     PopID();
 }
 } // namespace pointerArt

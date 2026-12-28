@@ -1,7 +1,12 @@
 #pragma once
 // All SetCursor calls run on the game window thread. No system cursor settings,
 // ShowCursor calls, synthetic input or changes to the window class.
+#include "Context.h"
+#include "ContextArt.h"
 namespace native {
+using context::Kind;
+Kind desired = Kind::Pointer;
+atomic<Kind> detected{Kind::Pointer};
 struct Entry {
     int key = -1;
     HCURSOR handle = nullptr;
@@ -52,8 +57,17 @@ bool apply() {
     auto current = GetCursor();
     if (!wanted || !current)
         return false;
-    if (current != applied)
+    if (current != applied) {
+        for (auto &entry : cache)
+            if (entry.handle == current)
+                return false;
         original = current;
+        detected = context::observe(current);
+        if (detected != desired) {
+            applied = nullptr;
+            return false;
+        }
+    }
     if (current != wanted)
         SetCursor(wanted);
     if (GetCursor() != wanted)
@@ -116,8 +130,13 @@ UINT callback(HWND h, UINT msg, WPARAM w, LPARAM l) {
     CURSORINFO info{sizeof(CURSORINFO)};
     if (!GetCursorInfo(&info) || !(info.flags & CURSOR_SHOWING) || !info.hCursor)
         return update ? 0 : msg;
-    bool ok = recheck(movement);
-    return (ok || update) ? 0 : msg;
+    if (!update) {
+        // Let GW2 select its context first. Reapply on the coalesced window message.
+        moved(h, GetTickCount64());
+        return msg;
+    }
+    recheck(movement);
+    return 0;
 }
 void start() {
     failed = false;
@@ -151,13 +170,31 @@ void release() {
     if (post)
         PostMessageW(window, refresh, 0, 0);
 }
-void update(int tile, int size, ULONGLONG now, HCURSOR current) {
+void update(int tile, int size, ULONGLONG now, HCURSOR current, unsigned accent = 0xffffff) {
     if (!registered)
         return;
     bool post = false;
     {
         lock_guard lk(guard);
-        auto key = tile * 256 + size;
+        if (current && current != applied) {
+            bool ours = false;
+            for (auto &entry : cache)
+                if (entry.handle == current) {
+                    ours = true;
+                    break;
+                }
+            if (!ours)
+                detected = context::observe(current);
+        }
+        desired = detected.load();
+        if (desired == Kind::Other) {
+            wanted = nullptr;
+            failed = false;
+            if (applied)
+                PostMessageW(window, refresh, 0, 0);
+            return;
+        }
+        auto key = (int(desired) * 864 + tile) * 256 + size;
         Entry *slot = nullptr;
         for (auto &entry : cache) {
             if (entry.key == key) {
@@ -174,13 +211,18 @@ void update(int tile, int size, ULONGLONG now, HCURSOR current) {
             return;
         if (slot->key != key) {
             auto handle = create(tile, size);
+            if (handle && desired != Kind::Pointer) {
+                auto replacement = context::decorate(handle, desired, accent, tile % 16);
+                DestroyCursor(handle);
+                handle = replacement;
+            }
             if (slot->handle)
                 DestroyCursor(slot->handle);
             *slot = {handle ? key : -1, handle, now};
         }
         slot->age = now;
         failed = !slot->handle;
-        post = current ? (wanted != slot->handle || (slot->handle && current != slot->handle)) : false;
+        post = (!slot->handle && applied) || (current && (wanted != slot->handle || current != slot->handle));
         wanted = slot->handle;
         deadline = now + 250;
     }
@@ -209,6 +251,9 @@ void stop() {
         entry = {};
     }
     registered = false;
+    detected = desired = Kind::Pointer;
+    for (auto &s : context::seen)
+        s = {};
     window = nullptr;
     original = applied = wanted = nullptr;
 }
