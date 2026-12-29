@@ -4,7 +4,7 @@ namespace combat {
 using Tick = uint64_t;
 struct Sequence {
     Tick last = 0, finalAt = 0, flash = 0, fracture = 0;
-    int step = 0;
+    int step = 0, chainLength = 0;
     bool waiting = false;
     void cancel(bool count, Tick t) {
         if (count && step) {
@@ -22,6 +22,8 @@ struct Sequence {
     }
     void pulse(int stage, int length, Tick now, int ttl) {
         tick(now, ttl);
+        if (step && chainLength != length) cancel(true, now);
+        chainLength = length;
         if (stage != step) {
             cancel(true, now);
             if (stage != 0)

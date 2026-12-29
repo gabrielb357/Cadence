@@ -20,8 +20,8 @@ int main() {
     auto d = get();
     assert(d && d->Signature == 0x43414437 && d->Provider == UP_GitHub);
     assert(d->UpdateLink && std::string(d->UpdateLink) == "https://github.com/gabrielb357/Cadence");
-    assert(d->Version.Major == 0 && d->Version.Minor == 5 && d->Version.Build == 9 && !d->Version.Revision);
-    puts("PASS: v0.5.9 DLL signature, version and Nexus GitHub updater metadata");
+    assert(d->Version.Major == 0 && d->Version.Minor == 6 && d->Version.Build == 3 && !d->Version.Revision);
+    puts("PASS: v0.6.3 DLL signature, version and Nexus GitHub updater metadata");
     AddonAPI_t a{};
     a.ImguiContext = ImGui::CreateContext();
     a.ImguiMalloc = (void *)+[](size_t n, void *) { return malloc(n); };
@@ -273,6 +273,12 @@ int main() {
     assert(frame(true, 112, 1) > 0);
     assert(frame(true, 113, 2) > 0);
     assert(tracker.pulses == 3);
+    for (int key : {114,115,116,117,118,119,160}) {
+        auto attack=linkpack::decode(key==160 ? 10 : key-110);
+        frame(true,key,attack.stage);
+        assert(tracker.length==attack.length && frame(true,key,-1)>0);
+    }
+    puts("PASS: Liquid Crystal renders four-stage, two-stage and conditional markers");
     nexus.IsGameplay = false;
     assert(!draw());
     nexus.IsGameplay = true;

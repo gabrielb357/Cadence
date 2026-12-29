@@ -81,7 +81,7 @@ void crystalStudio() {
         float height = float(cfg.size * 2 + 24);
         Dummy({width, height});
         auto now = GetTickCount64();
-        int n = usingLink() ? 3 : cfg.count;
+        int n = cfg.count;
         int interval = max(200, cfg.period);
         int number = int(now / interval % n);
         paint(GetWindowDrawList(), {p.x + width / 2, p.y + height / 2}, number, (number + n - 1) % n, n,

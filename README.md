@@ -5,9 +5,13 @@
 
 Track your auto-attack chain with a crystal, an animated profession cursor, or both. Cadence starts in crystal-only mode and preserves your settings when you upgrade.
 
-**[Download Cadence v0.5.9 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.5.9/Cadence-v0.5.9-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.5.9)
+**[Download Cadence v0.6.3 for Windows x64](https://github.com/gabrielb357/Cadence/releases/download/v0.6.3/Cadence-v0.6.3-win64.zip)** | [Release notes](https://github.com/gabrielb357/Cadence/releases/tag/v0.6.3)
 
-## New in v0.5.9
+## New in v0.6.3
+
+- **Update [Cadence Link.json](https://github.com/gabrielb357/Cadence/blob/main/Cadence%20Link.json)** if prompted. In Reffect Pending mode, Cadence checks for the required groups and skill IDs. Use **Open GitHub** and choose **Download raw file**. Close the reminder with **×** or **Close** for this session.
+- Liquid Crystal and profession cursors share the same two-, three- and four-stage tracking, including Ranger dagger.
+- **Exclusive Cursor Mode** replaces recognized cursor requests before display. If another addon owns the hooks, Cadence falls back to window messages. Turn this setting off if hover icons stop changing.
 
 Choose **Main > Display** to show the crystal, profession cursor, or both. Open the **Profession cursor** and **Crystal** tabs to customize them separately.
 
@@ -25,7 +29,7 @@ Tracking follows the skill IDs, so specializations sharing these attacks use the
 | Land spear | Engineer, Ranger in melee, Mesmer, Necromancer |
 | Underwater spear | Warrior, Ranger, Thief, Mesmer, Necromancer |
 
-Ranger's ranged Bee's Sting no longer triggers stage three. The melee finisher is Cheetah's Strike. On upgrade, Cadence backs up and patches the two matching stock lists in Cadence Link. Reload Reffect if it was already running. For customized lists, remove 72920 from Attack 3 and Range 3 or use **Main > Settings > Repair Cadence Link** to reset the pack.
+Ranger's ranged Bee's Sting no longer triggers stage three. The melee finisher is Cheetah's Strike. The current pack includes this correction.
 
 ### Profession cursor preview
 
@@ -47,18 +51,18 @@ Cadence recognizes 27 reference appearances automatically. Check **Profession cu
 
 Enable **Chain completion ring** and adjust **Finish pulse size** from 50% to 200%. Hover over the slider to preview the ring. At 100%, it matches the previous size. Cursor and crystal sizes are independent.
 
-Cadence keeps the v0.5.8 settings format (`settings-058.bin`) and imports earlier settings if needed.
+Cadence uses `settings-061.bin` and imports earlier settings.
 
 ## Installation
 
 1. Install [Nexus](https://raidcore.gg/Nexus) and enable [Reffect](https://github.com/Zerthox/gw2-reffect). Launch GW2 once, then close it. The default mode needs no separate Mumble client, RealTime API or ArcDPS.
 2. Extract the release ZIP outside the game directory. Copy `Cadence.dll` into `Guild Wars 2\addons`. Back up a previous version before replacing it.
-3. **Upgrading from v0.4.6 or later?** Keep your current pack. For a new installation or an older version, back up any existing pack. Copy `Cadence Link.json` into `Guild Wars 2\addons\reffect\packs`. Keep the filename, marker positions and colors unchanged. If the file is missing, Cadence can install it when the packs folder exists.
+3. Back up any older `Cadence Link.json` and copy the current file from the ZIP into `Guild Wars 2\addons\reffect\packs`. Keep marker positions and colors unchanged. If the update reminder appears after a DLL update, replace the pack manually and reload Reffect.
 4. Launch the game and enable **Cadence** and the **Cadence Link** pack. In Cadence, choose **Live** and set **Live tracking → Attack detection → Reffect Pending**. Look for **Cadence Link connected** while playing.
 
 ## Automatic DLL updates
 
-For versions earlier than v0.5.4, install v0.5.9 manually once. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Keep your existing Cadence Link pack unless a future release asks you to update it.
+For versions earlier than v0.5.4, install v0.6.3 manually once. Leave updates enabled for Cadence in Nexus. Nexus can then download the standalone [Cadence.dll](https://github.com/gabrielb357/Cadence/releases/latest/download/Cadence.dll) from newer GitHub releases. The updater only replaces the DLL. Follow the in-game reminder if you need the new Cadence Link pack.
 
 ## Profession cursors
 
@@ -77,7 +81,7 @@ To hide or restore the shortcut, open **Nexus > Options > Cadence > Main > Setti
 
 ## Reading the crystal
 
-The default Reffect mode tracks 192 skill IDs across three stages. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires ArcDPS or RealTime API to report a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
+The default Reffect mode tracks skills by chain length and stage. A skill can register when queued, before its cast begins. The final-stage pulse means the last stage was signaled. A separate green ring requires ArcDPS or RealTime API to report a matching strike after an ordered sequence. Neither effect guarantees a safe cancel window.
 
 - **Position** the crystal by dragging it or enable **Crystal position > Crystal follows mouse** and adjust the offsets.
 - **Customize** each stage's color, size, morph, pulse and motion. Use the crystal preview to see changes.

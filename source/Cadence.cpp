@@ -1,5 +1,7 @@
 #include <Nexus.h>
 #include <dxgi.h>
+#include <shellapi.h>
+#pragma comment(lib,"shell32.lib")
 #include <rtapi/RTAPI.h>
 #include <imgui.h>
 #include <algorithm>
@@ -13,6 +15,7 @@
 #include "Session.h"
 #include <vector>
 #include <cstring>
+#include <string_view>
 #include <cstddef>
 namespace {
 using namespace ImGui;
@@ -73,7 +76,7 @@ unsigned lastFinalID = 0;
 struct Feed {
     unsigned self = 0, last = 0, id = 0;
     ULONGLONG when = 0;
-    int stage = -1;
+    int stage = -1, length = 3;
     ULONGLONG castTime[5] = {}, hitTime[5] = {};
     unsigned lastCast = 0, lastHit = 0;
     const char *source = "none";
@@ -102,12 +105,18 @@ void report(const Diagnostics &s, const Feed &f, ULONGLONG now) {
              f.source);
     api->Log(LOGL_INFO, "Cadence", line);
 }
-int position(unsigned id) {
+int attackGroup(unsigned id) {
     switch (id) {
 #include "stages.inc"
     default:
         return 0;
     }
+}
+linkpack::Attack attackFor(unsigned id) { return linkpack::decode(attackGroup(id)); }
+int position(unsigned id) { return attackFor(id).stage + 1; }
+bool finisherFor(unsigned id) {
+    auto a = attackFor(id);
+    return a.length > 1 && a.stage + 1 == a.length;
 }
 void agent(void *data) {
     auto a = (CombatAgent *)data;
@@ -144,7 +153,7 @@ void observe(unsigned skill, bool hit, const char *source) {
         ++stats.hits;
         stats.hitSkill = skill;
         bool manual = cfg.custom && !usingLink();
-        if (manual ? unsigned(cfg.ids[cfg.count - 1]) == skill : position(skill) == 3) {
+        if (manual ? unsigned(cfg.ids[cfg.count - 1]) == skill : finisherFor(skill)) {
             lastFinalHit = GetTickCount64();
             lastFinalID = skill;
         }
@@ -180,6 +189,7 @@ void observe(unsigned skill, bool hit, const char *source) {
     (hit ? feed.hitTime : feed.castTime)[n - 1] = now;
     feed.id = skill;
     feed.when = now;
+    feed.length = cfg.custom ? cfg.count : attackFor(skill).length;
     feed.stage = n - 1;
     feed.source = source;
 }
@@ -271,6 +281,7 @@ void sampleLink() {
         return;
     if (index >= 0) {
         lock_guard lk(guardFeed);
+        feed.length = linkState.length;
         feed.stage = index;
         feed.when = GetTickCount64();
         feed.id = 0;
@@ -324,9 +335,11 @@ void paint(ImDrawList *, ImVec2, int, int, int, float, ULONGLONG, bool, bool idl
            bool ready = false);
 #include "Toolbar.h"
 #include "Cursor.h"
+#include "PackNotice.h"
 void render() {
     pointerArt::Frame cursorFrame;
     toolbar::draw();
+    packNotice::draw();
     auto now = GetTickCount64();
     refreshLive(now);
     bool peace = cfg.enabled && mode == Live && !placement && !env.hidden && !env.inCombat;
@@ -339,7 +352,7 @@ void render() {
     if (!cfg.enabled || (mode == Live && env.hidden))
         return;
 
-    int count = cfg.count;
+    int count = mode == Single ? max(cfg.count, stage + 1) : cfg.count;
     float period = float(cfg.period);
     bool resting = false;
     if (mode == Live && !placement) {
@@ -355,7 +368,7 @@ void render() {
             finisher = lastFinalID;
         }
         report(s, snap, now);
-        count = cfg.custom && !usingLink() ? cfg.count : 3;
+        count = cfg.custom && !usingLink() ? cfg.count : snap.length;
         observeFrame(snap, now, count, hit, finisher);
         bool active = snap.stage >= 0 && now >= snap.when && now - snap.when <= cfg.ttl;
         pointerArt::draw(now, active ? snap.stage : -1, count);
@@ -527,7 +540,7 @@ void paint(ImDrawList *d, ImVec2 center, int stage, int prior, int count, float 
 #include "Studio.h"
 void options() {
     lock_guard lk(guardFeed);
-    TextUnformatted("Cadence  /  0.5.9");
+    TextUnformatted("Cadence  /  0.6.3");
     studio();
     auto before = cfg;
     auto slide = [](const char *s, int &n, int lo, int hi) {
@@ -599,7 +612,7 @@ void options() {
                 }
                 slide("Attack timeout (ms)", cfg.ttl, 250, 4000);
                 if (usingLink())
-                    TextWrapped("The pack uses the built-in three-stage chains. Manual IDs apply to other modes.");
+                    TextWrapped("The pack uses the built-in chain lengths. Manual IDs apply to other modes.");
                 else {
                     if (Checkbox("Use manual skill IDs only", &cfg.custom))
                         feed = {feed.self};
@@ -650,7 +663,7 @@ void options() {
             slide("Height (px)", cfg.size, 24, 180);
             Checkbox("Stage number", &cfg.number);
             if (CollapsingHeader("Attack animation")) {
-                for (int i = 0; i < cfg.count; i++) {
+                for (int i = 0; i < max(4, cfg.count); i++) {
                     if (i)
                         SameLine();
                     char buf[] = "AA 1";
@@ -762,15 +775,16 @@ void load(AddonAPI_t *a) {
             folder = folder.parent_path();
         error_code ec;
         fs::create_directories(folder, ec);
-        path = folder / "settings-058.bin";
+        path = folder / "settings-061.bin";
         restoreDefault();
-        repair(true);
     }
+    pointerArt::native::start();
+    pointerArt::prime();
+    packNotice::check();
     for (auto sub : subs)
         a->Events_Subscribe(sub.name, sub.cb);
     if (a->Events_RaiseNotification)
         a->Events_RaiseNotification("EV_REPLAY_ARCDPS_SELF_JOIN");
-    pointerArt::native::start();
     toolbar::start();
     a->GUI_Register(RT_PostRender, sampleLink);
     a->GUI_Register(RT_Render, render);
@@ -793,7 +807,7 @@ void unload() {
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef() {
     static AddonDefinition_t def{
         0x43414437, NEXUS_API_VERSION,
-        "Cadence",  {0, 5, 9, 0},
+        "Cadence",  {0, 6, 3, 0},
         "Gabe",     "Auto-attack crystal and animated profession cursors.",
         load,       unload,
         AF_None,    UP_GitHub,

@@ -127,17 +127,17 @@ bool ready(ULONGLONG now) {
     auto data = LockResource(LoadResource(module, res));
     if (!data)
         return false;
-    texture = api->Textures_GetOrCreateFromMemory("CADENCE_053_CURSORS", data, SizeofResource(module, res));
+    texture = api->Textures_GetOrCreateFromMemory("CADENCE_060_CURSORS", data, SizeofResource(module, res));
     return texture && texture->Resource;
 }
 int rowFor(int step, int count, bool fighting) {
     if (cfg.cursor.attacks && step >= 0 && step < count && count > 0)
-        return 2 + (count <= 3 ? step : step * 2 / (count - 1));
+        return count == 4 ? (step == 3 ? 6 : 2 + step) : 2 + (count <= 3 ? step : step * 2 / (count - 1));
     return cfg.cursor.combat && !fighting ? 0 : 1;
 }
 int tileFor(unsigned id, int row, ULONGLONG now) {
     int frame = int((now * ULONGLONG(cfg.cursor.motion) / 6500) % 16);
-    return (sheet[id] * 6 + row) * 16 + frame;
+    return (row == 6 ? 54 + sheet[id] : sheet[id] * 6 + row) * 16 + frame;
 }
 bool targetReady(int step) {
     return mode == Live && step < 0 && !placement && !env.hidden && env.combatKnown && !env.inCombat &&
@@ -158,6 +158,19 @@ bool cameraTip(bool visible, ImVec2 display, ImVec2 &tip) {
     tip = {anchor.x * display.x / client.right, anchor.y * display.y / client.bottom};
     return true;
 }
+// Prime the native pointer at load without touching ImGui or waiting for the first render.
+void prime() {
+    native::exclusive = cfg.exclusiveCursor != 0;
+    if (!allowed() || !native::registered || GetForegroundWindow() != native::window)
+        return;
+    CURSORINFO info{sizeof(CURSORINFO)};
+    if (!GetCursorInfo(&info))
+        return;
+    auto now = GetTickCount64();
+    unsigned id = max(1u, profession());
+    native::update(tileFor(id, rowFor(-1, 0, false), now), cfg.cursor.size, now,
+                   (info.flags & CURSOR_SHOWING) ? info.hCursor : nullptr, accent[id]);
+}
 void draw(ULONGLONG now, int step, int count) {
     if (!allowed() || !native::registered || GetForegroundWindow() != native::window)
         return;
@@ -166,6 +179,8 @@ void draw(ULONGLONG now, int step, int count) {
         return;
     bool visible = (info.flags & CURSOR_SHOWING) && info.hCursor;
     auto &p = cfg.cursor;
+    native::exclusive = cfg.exclusiveCursor != 0;
+    native::intercept::install();
     int row = targetReady(step) ? 5 : rowFor(step, count, mode == Live ? env.inCombat : mode != Idle);
     unsigned id = max(1u, profession());
     native::update(tileFor(id, row, now), p.size, now, visible ? info.hCursor : nullptr, accent[id]);
@@ -193,8 +208,8 @@ void sprite(ImDrawList *d, ImVec2 pos, float size, ULONGLONG now, int row) {
     int x = tile % 32, y = tile / 32;
     float unit = size / 70.f;
     ImVec2 a(pos.x - 8 * unit, pos.y - 8 * unit);
-    d->AddImage(texture->Resource, a, {a.x + 88 * unit, a.y + 88 * unit}, {x / 32.f, y / 27.f},
-                {(x + 1) / 32.f, (y + 1) / 27.f});
+    d->AddImage(texture->Resource, a, {a.x + 88 * unit, a.y + 88 * unit}, {x / 32.f, y / 32.f},
+                {(x + 1) / 32.f, (y + 1) / 32.f});
 }
 void optionsPanel() {
     auto &p = cfg.cursor;
@@ -202,6 +217,14 @@ void optionsPanel() {
     Combo("Profession", &p.profession, names, 10);
     unsigned id = profession();
     Text("Design: %s", id ? names[id] : "Guardian (waiting for profession)");
+    toggle("Exclusive Cursor Mode", cfg.exclusiveCursor);
+    TextWrapped("Prevent GW2 from resetting the profession cursor. Turn this off if hover icons stop changing.");
+    if (p.display && cfg.exclusiveCursor) {
+        if (native::intercept::live)
+            Text("Direct replacement active  /  %u requests", native::intercept::replacements.load());
+        else if (native::intercept::attempted)
+            TextWrapped("Direct replacement unavailable. Using window messages.");
+    }
     toggle("Keep cursor visible during camera drag", cfg.cameraCursor);
     TextWrapped("When GW2 hides the pointer, show your animated cursor where you began the left or right drag.");
     TextWrapped("The cursor lights up when a living target is in range outside combat. "
@@ -213,11 +236,11 @@ void optionsPanel() {
     else if (!p.display)
         TextWrapped("Choose a cursor mode under Display to enable it.");
     auto now = GetTickCount64();
-    Combo("Preview only", &demo, "Cycle\0Out of combat\0Combat ready\0AA 1\0AA 2\0AA 3\0Target in range\0Cancel\0");
+    Combo("Preview only", &demo, "Cycle\0Out of combat\0Combat ready\0AA 1\0AA 2\0AA 3\0Target in range\0Cancel\0AA 4\0");
     static bool sizing = false;
-    int previewState = demo ? demo - 1 : int(now / 800 % 7);
+    int previewState = demo ? demo - 1 : int(now / 800 % 8);
     bool cancelDemo = previewState == 6;
-    int row = cancelDemo ? 1 : previewState;
+    int row = cancelDemo ? 1 : previewState == 7 ? 6 : previewState;
     if (ready(now)) {
         auto at = GetCursorScreenPos();
         float box = min(192.f, GetContentRegionAvail().x * .74f);
@@ -229,7 +252,7 @@ void optionsPanel() {
             ring(GetWindowDrawList(), tip, extent, max(1u,id), .45f);
         else if (cancelDemo)
             brokenRing(GetWindowDrawList(), tip, extent, cancelPhase(now, now - now % 800, 0));
-        else if (row == 4)
+        else if (row == 4 || row == 6)
             ring(GetWindowDrawList(), tip, extent, max(1u,id), completionPhase(now, now - now % 800));
         SameLine();
         TextUnformatted(cancelDemo ? "Cancel"
@@ -238,6 +261,7 @@ void optionsPanel() {
                         : row == 2 ? "AA 1"
                         : row == 3 ? "AA 2"
                         : row == 4 ? "AA 3"
+                        : row == 6 ? "AA 4"
                                    : "In range");
     } else
         TextUnformatted("Waiting for cursor texture...");

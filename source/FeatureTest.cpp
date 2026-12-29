@@ -2,42 +2,128 @@
 #include <cassert>
 #include <cstdio>
 int main() {
+    _set_error_mode(_OUT_TO_STDERR);
+    if (fs::exists("cursor-only.bin")) {
+        Setup installed{};
+        assert(readSetup("cursor-only.bin",installed) && installed.enabled &&
+               installed.cursor.display==1 && installed.exclusiveCursor==1);
+        puts("PASS: saved Cursor only setup with exclusive replacement");
+    }
     // Test skill events and the actual Reffect stage groups independently.
-    const unsigned chains[][3] = {
-        {9159,9160,9161}, {14358,14384,14385}, {30501,29785,30489},
-        {63118,63222,63337}, {62865,62694,62862}, // water hammer
-        {72944,73109,73001}, {72922,73112,73087}, {73154,73066,73095}, {73012,73040,73047},
-        {14437,14438,14439}, {12553,12555,12556}, {13119,13120,13121},
-        {10315,10316,10317}, {10692,10693,10617}
+    const std::vector<unsigned> chains[] = {
+        {9109,9110,9108},
+        {9105,9106,9227},
+        {9137,9138,9139},
+        {9159,9160,9161},
+        {9122,51660,51645},
+        {9205,50399,50392},
+        {45047,44602,43826},
+        {27066,26730,26666},
+        {29057,29256,28964},
+        {29180,29331,29002},
+        {62913,62688,62752},
+        {14369,14370,14371},
+        {14376,14377,14378},
+        {14364,14365,14363},
+        {14356,14373,14374},
+        {14358,14384,14385},
+        {72024,72001,72049},
+        {14437,14438,14439},
+        {42745,40560,40275},
+        {62966,62772,62918},
+        {70514,69906,70771},
+        {5992,5993,5994},
+        {30501,29785,30489},
+        {43476,45581,45979},
+        {72088,72044,71885},
+        {12471,12472,12473},
+        {12474,12487,12488},
+        {72922,73112,73087},
+        {12553,12555,12556},
+        {63118,63222,63337},
+        {13004,13087,13108},
+        {13009,13088,13116},
+        {13119,13120,13121},
+        {30614,30135,30434},
+        {63066,63182,63134},
+        {5726,5727,5728},
+        {5621,21646,5746},
+        {39964,40326,43657},
+        {41052,45983,43199},
+        {44681,45259,45216},
+        {43616,43080,46024},
+        {62865,62694,62862},
+        {10289,10290,10291},
+        {10170,10171,10172},
+        {10315,10316,10317},
+        {44791,44840,41164},
+        {10702,10703,10704},
+        {10698,10699,10552},
+        {71986,71850,72051},
+        {10692,10693,10617},
+        {73012,73040,73047},
+        {29705,30799,29867},
+        {29442,29458,30278},
+        {72944,73109,73001},
+        {73154,73066,73095},
+        {71933,71930,71942},
+        {63186,63077,63174},
+        {44260,42475,41684},
+        {44588,45756,45890},
+        {14485,14486,14487},
+        {80293,80238,80213},
+        {80256,80294,80225},
+        {45426,40301,41800,44278},
+        {12410,12421},
+        {12422,12423},
+        {12432,12433}
     };
     std::string pack(packData);
     for (auto &chain : chains) {
-        combat::Sequence seq{};
+        clearLive();
+        cfg.autoHits=0;
         linkpack::Tracker tracker{};
-        feed={}; cfg.autoHits=0;
-        for (int i=0;i<3;i++) {
+        int length=int(chain.size());
+        for (int i=0;i<length;i++) {
             auto id=chain[i];
-            assert(position(id)==i+1);
+            assert(position(id)==i+1 && finisherFor(id)==(i==length-1));
             observe(id,false,"test");
-            assert(feed.stage==i && feed.id==id);
-            auto begin=pack.find("\"name\":\"Attack "+to_string(i+1)+"\"");
-            assert(begin!=string::npos);
-            auto ids=pack.find("\"ids\":[",pack.find("\"trigger\":",begin));
-            assert(ids!=string::npos);
-            auto group=","+pack.substr(ids+7,pack.find(']',ids)-ids-7)+",";
-            assert(group.find(","+to_string(id)+",")!=string::npos);
+            assert(feed.stage==i && feed.id==id && feed.length==length);
+            auto group=attackGroup(id);
+            for (auto prefix : {"Attack ","Range "}) {
+                auto begin=pack.find(std::string("\"name\":\"")+prefix+to_string(group)+"\"");
+                assert(begin!=string::npos);
+                auto ids=pack.find("\"ids\":[",pack.find("\"trigger\":",begin));
+                assert(ids!=string::npos);
+                auto list=","+pack.substr(ids+7,pack.find(']',ids)-ids-7)+",";
+                assert(list.find(","+to_string(id)+",")!=string::npos);
+            }
             linkpack::Sample sample{};
-            sample.connected=true; sample.pending=1u<<i;
-            int stageIndex=tracker.update(sample);
-            assert(stageIndex==i && tracker.update(sample)==-1);
-            seq.pulse(stageIndex,3,100+i*700,1250);
+            sample.connected=true; sample.pending=1u<<(group-1);
+            assert(tracker.update(sample)==i && tracker.length==length && tracker.update(sample)==-1);
+            feed.when=100+i*500;
+            observeFrame(feed,feed.when,tracker.length,0,0);
+            assert(!session.fracture && session.waiting==(i==length-1));
         }
-        assert(seq.finalAt==1500 && seq.fracture==0);
+        assert(session.finalAt==feed.when);
+        observeFrame({},feed.when+10,length,feed.when+10,chain.back());
+        assert(session.flash==feed.when+10);
     }
+    clearLive();
+    for(unsigned id : {5541,40229}) {
+        observe(id,false,"test");
+        assert(feed.stage==0 && feed.length==1 && !finisherFor(id));
+        observeFrame(feed,feed.when,1,0,0);
+        assert(!session.step && !session.finalAt && !session.fracture);
+    }
+    combat::Sequence mixed{};
+    mixed.pulse(0,4,10,1250); mixed.pulse(1,3,20,1250); mixed.pulse(2,3,30,1250);
+    assert(!mixed.finalAt && mixed.fracture==20);
+    clearLive();
     for (unsigned solo : {72920,72958,73055,73145,73015,28549,62683,62747,62925,63438})
         assert(!position(solo) && pack.find(to_string(solo))==string::npos);
     cfg={}; feed={}; stats={};
-    puts("PASS: 14 hammer and spear chains, standalone attacks excluded");
+    puts("PASS: 62 triples, 3 pairs, Ranger dagger, conditional Flame Axe, standalone attacks excluded");
     if (fs::exists("migration.bin")) {
         Setup migrated{};
         assert(read040("migration.bin", migrated));
@@ -89,7 +175,20 @@ int main() {
     folder = fs::absolute("feature-mock") / std::to_string(GetTickCount64()) / "Cadence";
     fs::create_directories(folder);
     fs::create_directories(folder.parent_path() / "reffect" / "packs");
-    path = folder / "settings-058.bin";
+    path = folder / "settings-061.bin";
+    {
+        Setup058 legacy{};
+        legacy.cameraCursor = 1;
+        legacy.cursor.display = 2;
+        assert(atomicWrite(folder/"settings-058.bin",&legacy,sizeof legacy));
+        restoreDefault();
+        assert(cfg.exclusiveCursor && cfg.cameraCursor && cfg.cursor.display==2);
+        cfg.exclusiveCursor=0;
+        assert(save());
+        cfg={}; restoreDefault();
+        assert(!cfg.exclusiveCursor && cfg.cameraCursor);
+        fs::remove(path); fs::remove(folder/"settings-058.bin"); cfg={};
+    }
     {
         Setup057 old{};
         old.cursorCancel=0; old.cursor.display=2; old.cursor.profession=7;
@@ -147,6 +246,7 @@ int main() {
         }
         env={};
         assert(pointerArt::rowFor(-1,3,false)==0 && pointerArt::rowFor(-1,3,true)==1);
+        assert(pointerArt::rowFor(3,4,true)==6 && pointerArt::rowFor(2,4,true)==4);
         for(int k=0;k<3;k++)assert(pointerArt::rowFor(k,3,true)==2+k);
         cfg.cursor.display=1;
         cfg.cursor.oldMenus=1;cfg.cursor.oldNative=0;
@@ -176,7 +276,7 @@ int main() {
             assert(readSetup("copy051.bin",check) && same(check,current));
         }
         puts("PASS: independent cursor visibility, current settings and target range gates");
-        for(int i=0;i<864;i++){
+        for(int i=0;i<1008;i++){
             HCURSOR handle=n::create(i,70);
             assert(handle);
             ICONINFO info{};
@@ -312,8 +412,85 @@ int main() {
         assert(PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE) && msg.wParam==1);
         assert(!PeekMessageW(&msg,wnd,n::refresh,n::refresh,PM_REMOVE));
         assert(n::recheck(true) && GetCursor()==n::wanted && n::repairs==1);
+        auto nowInput = GetTickCount64();
+        auto shown = [](HWND){return true;};
+        SetCursor(arrow);
+        n::onInput(wnd,nowInput,[](HWND){return false;});
+        n::onInput(wnd,n::deadline+1,shown);
+        assert(GetCursor()==arrow && n::repairs==1);
+        n::onInput(wnd,nowInput,shown);
+        assert(GetCursor()==n::wanted && n::repairs==2 && n::movePending);
+        SetCursor(nullptr);
+        n::onInput(wnd,nowInput,shown);
+        assert(!GetCursor());
+        SetCursor(arrow);
+        n::onInput(wnd,nowInput,shown);
+        assert(GetCursor()==n::wanted && n::repairs==3);
+        puts("PASS: immediate reset repair with pending check, expiry, hidden and camera return");
         n::movePending=false;
         auto activeCursor=GetCursor();
+        {
+            namespace hooks=n::intercept;
+            auto savedApi=api;
+            AddonAPI_t callbacks{};
+            api=&callbacks;
+            static int created=0,enabled=0,disabled=0,removed=0,conflict=2,failEnable=0;
+            callbacks.MinHook_Create=[](LPVOID target,LPVOID,LPVOID *orig) -> EMHStatus {
+                if (++created==conflict) return MH_ERROR_ALREADY_CREATED;
+                *orig=target;
+                return MH_OK;
+            };
+            callbacks.MinHook_Enable=[](LPVOID) -> EMHStatus {
+                return ++enabled==failEnable ? MH_ERROR_MEMORY_PROTECT : MH_OK;
+            };
+            callbacks.MinHook_Disable=[](LPVOID) -> EMHStatus { ++disabled; return MH_OK; };
+            callbacks.MinHook_Remove=[](LPVOID) -> EMHStatus { ++removed; return MH_OK; };
+            hooks::install();
+            assert(!hooks::live && created==2 && !enabled && removed==1);
+            hooks::attempted=false;
+            created=removed=conflict=0; failEnable=2;
+            hooks::install();
+            assert(!hooks::live && disabled==1 && removed==3);
+            hooks::attempted=false;
+            created=enabled=disabled=removed=failEnable=0;
+            hooks::install();
+            assert(hooks::live && created==3 && enabled==3);
+            assert(n::clientCursor(wnd)==WM_SETCURSOR);
+            auto oldDefault=GetClassLongPtrW(wnd,GCLP_HCURSOR);
+            assert(hooks::replacement(arrow,nowInput)==activeCursor && hooks::held);
+            assert(!GetClassLongPtrW(wnd,GCLP_HCURSOR));
+            assert(!hooks::replacement(nullptr,nowInput));
+            assert(hooks::replacement(arrow,n::deadline+1)==arrow);
+            n::exclusive=false;
+            assert(hooks::replacement(arrow,nowInput)==arrow);
+            n::exclusive=true;
+            auto resize=LoadCursorW(nullptr,MAKEINTRESOURCEW(32644));
+            auto customResize=hooks::replacement(resize,nowInput);
+            assert(customResize && customResize!=resize && n::desired==ctx::Kind::Horizontal);
+            auto ibeam=LoadCursorW(nullptr,MAKEINTRESOURCEW(32513));
+            assert(hooks::replacement(ibeam,nowInput)==ibeam && !hooks::held);
+            assert(GetClassLongPtrW(wnd,GCLP_HCURSOR)==oldDefault);
+            assert(hooks::replacement(arrow,nowInput)==activeCursor);
+            hooks::releaseClass();
+            hooks::removeHooks();
+            assert(!hooks::live && disabled==3 && removed==3 && !hooks::calls);
+            hooks::attempted=false;
+            api=savedApi;
+            puts("PASS: mocked hook conflicts, rollback, direct replacement, context, class restore and teardown");
+        }
+        n::exclusive=true;
+        SetCursor(arrow);
+        assert(n::clientCursor(wnd)==0 && GetCursor()==activeCursor);
+        n::exclusive=false;
+        assert(n::clientCursor(wnd)==WM_SETCURSOR);
+        n::exclusive=true;
+        auto textCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32513));
+        SetCursor(textCursor);
+        assert(n::clientCursor(wnd)==WM_SETCURSOR && GetCursor()==textCursor);
+        SetCursor(arrow);
+        n::update(139,64,GetTickCount64(),arrow);
+        assert(n::clientCursor(wnd)==0 && GetCursor()==activeCursor);
+        puts("PASS: exclusive mode, compatible fallback, text entry and settings migration");
         SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32644)));
         assert(n::recheck(false) && n::desired==ctx::Kind::Horizontal && GetCursor()==n::wanted);
         SetCursor(arrow);
@@ -334,7 +511,7 @@ int main() {
         n::update(50,64,250,arrow);assert(n::apply());
         SetCursor(nullptr);n::restore();assert(!GetCursor());
         SetCursor(prev);n::registered=false;n::stop();DestroyWindow(wnd);
-        puts("PASS: profession mapping, stages, 864 native frames, hotspot, cache eviction, restore and camera hide");
+        puts("PASS: profession mapping, stages, 1008 native frames, hotspot, cache eviction, restore and camera hide");
     }
     if (fs::exists("installed046.bin")) {
         fs::copy_file("installed046.bin", folder / "settings-045.bin");
@@ -391,18 +568,46 @@ int main() {
     repair(true);
     auto file = folder.parent_path() / "reffect" / "packs" / "Cadence Link.json";
     assert(fs::file_size(file) == sizeof(packData) - 1);
-    auto oldPack=pack;
-    for (int i=0;i<2;++i)
-        oldPack.insert(oldPack.find("72051,73001")+6,"72920,");
-    assert(atomicWrite(file,oldPack.data(),oldPack.size()));
-    repair(true);
-    assert(fs::file_size(file)==pack.size());
+    assert(!upgradeChains(pack));
+    assert(packNotice::current(pack) && !packNotice::needsUpdate());
+    if (fs::exists("installed-link.json")) {
+        ifstream input("installed-link.json",ios::binary);
+        string installed((istreambuf_iterator<char>(input)),{});
+        assert(packNotice::current(installed));
+    }
+    auto changed=pack;
+    changed.replace(changed.find("80256"),5,"99999");
+    assert(!packNotice::current(changed));
+    fs::rename(file,file.parent_path()/"renamed.json");
+    assert(!packNotice::needsUpdate());
+    fs::remove(file.parent_path()/"renamed.json");
+    packNotice::check(); assert(packNotice::open);
+    packNotice::open=false;
+    packNotice::draw(); assert(!packNotice::open);
+    repair(true); packNotice::check(); assert(!packNotice::open);
+    puts("PASS: current, reformatted, renamed, stale, missing and dismissed Reffect pack");
+
     if (fs::exists("legacy-link.json")) {
         fs::copy_file("legacy-link.json",file,fs::copy_options::overwrite_existing);
+        assert(packNotice::needsUpdate());
         repair(true);
         ifstream input(file,ios::binary);
         string upgraded((istreambuf_iterator<char>(input)),{});
-        assert(upgraded.find("72920")==string::npos && !upgradeSpear(upgraded));
+        assert(upgraded.find("Attack 10")!=string::npos && !upgradeChains(upgraded));
+        for (int i=1;i<=10;++i) {
+            for (auto kind : {"Attack ","Range "}) {
+                auto idsFor=[&](const string &data) {
+                    auto start=data.find(string("\"")+kind+to_string(i)+"\"");
+                    assert(start!=string::npos);
+                    auto ids=data.find("\"ids\"",data.find("\"trigger\"",start));
+                    auto first=data.find('[',ids);
+                    assert(first!=string::npos);
+                    return data.substr(first,data.find(']',first)-first+1);
+                };
+                assert(idsFor(pack)!="[]" && idsFor(pack)==idsFor(upgraded));
+            }
+        }
+        ofstream("upgraded.json",ios::binary)<<upgraded;
     }
     ofstream(file) << "custom";
     repair(true);
@@ -664,6 +869,14 @@ int main() {
     absent = valid;
     absent.connected = false;
     assert(!absent.eligible());
+    for (int group=1;group<=10;++group) {
+        ImDrawList markers(ImGui::GetDrawListSharedData());
+        markers._ResetForNewFrame();
+        for(int code : {73, group==10 ? 160 : 110+group})
+            markers.AddRect({6,6},{10,10},IM_COL32(37,181,code,10));
+        auto decoded=linkpack::read(markers);
+        assert(decoded.connected && decoded.pending==(1u<<(group-1)) && !decoded.quick);
+    }
     for (int c : {73, 120, 121, 150, 113, 125})
         list->AddRect({6, 6}, {10, 10}, IM_COL32(37, 181, c, 10));
     auto sample = linkpack::read(*list);

@@ -1,7 +1,8 @@
 $ErrorActionPreference='Stop'
-$groups=@{1=@();2=@();3=@()}
+$groups=@{}
+foreach($i in 1..10){$groups[$i]=@()}
 foreach($line in Get-Content "$PSScriptRoot\stages.inc"){
- if($line -notmatch '^case (\d+): return ([123]);$'){throw "Unexpected stage: $line"}
+ if($line -notmatch '^case (\d+): return ([1-9]|10);$'){throw "Unexpected stage: $line"}
  $groups[[int]$Matches[2]] += [int]$Matches[1]
 }
 function Get-MarkerColor([int]$code){
@@ -13,7 +14,7 @@ function New-Trigger($source,$threshold){
 $base=@{enabled=$true;player=@{combat=$null};map=@{category=@();ids=@();whitelist=$true}}
 $pack=[ordered]@{schema='v1';name='Cadence Link';anchor=@{Screen='TopLeft'};pos=@(8,8);opacity=1
  trigger=(New-Trigger @{type='Inherit'} 'Always');filter=$base;animation=$null;layer=0;elements=@()}
-foreach($n in 0..3){
+foreach($n in 0..10){
  $marker=[ordered]@{name='Link';anchor='Parent';pos=@(($n*6),0);opacity=1;filter=$base;animation=$null
  trigger=(New-Trigger @{type='Always'} 'Always');type='Icon';icon='Empty';size=@(4,4);align='Center'
  tint=@(1,1,1,1);round=0;zoom=1;border_size=1;border_color=(Get-MarkerColor 73)
@@ -22,12 +23,13 @@ foreach($n in 0..3){
   $marker.name="Attack $n"
   $marker.trigger=New-Trigger @{type='Ability';ids=$groups[$n]} 'Present'
   $marker.border_color=Get-MarkerColor (80+$n)
+  $pending=if($n -eq 10){160}else{110+$n}
   $marker.conditions=@(@{trigger=@{AbilityInfo=@{infos=@('Pending');mode='Any'}}
-     properties=@{border_color=(Get-MarkerColor (110+$n))}})
+     properties=@{border_color=(Get-MarkerColor $pending)}})
  }
  $pack.elements+=$marker
 }
-# Reuse the same three ability groups without changing the working Pending markers.
+# Reuse the same ten ability groups without changing the working Pending markers.
 function Add-Flag($name,$key,$source,$threshold,$weapon,$flag){
  $filter=@{enabled=$true;player=@{combat=$null};map=@{category=@();ids=@();whitelist=$true}}
  if($weapon){$filter.player.weapons=@($weapon);$filter.player.weapon_mode='Any'}
@@ -42,7 +44,7 @@ function Add-Flag($name,$key,$source,$threshold,$weapon,$flag){
  duration_bar=$false;duration_text=$false;stacks_text=$false;conditions=$conditions}
 }
 Add-Flag 'Quickness' 120 @{type='Buff';combatant='Player';ids=@(1187)} 'Present' $null $null
-foreach($i in 1..3){Add-Flag "Range $i" 121 @{type='Ability';ids=$groups[$i]} 'Present' $null 'NoRange'}
+foreach($i in 1..10){Add-Flag "Range $i" 121 @{type='Ability';ids=$groups[$i]} 'Present' $null 'NoRange'}
 Add-Flag 'Living target' 123 @{type='Health';combatant='Target'} @{Above=0} $null $null
 $pack.elements[-1].trigger.threshold.amount_type='Percent'
 # Only a ready-to-recharge transition counts. Ignore brief skill locks.

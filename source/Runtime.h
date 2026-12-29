@@ -133,10 +133,11 @@ void observeFrame(const Feed &snap, ULONGLONG now, int length, ULONGLONG hit, un
         (previousWhen != snap.when || previousStage != snap.stage)) {
         previousWhen = snap.when;
         previousStage = snap.stage;
-        session.pulse(snap.stage, length, snap.when, cfg.ttl);
+        if (length == 1 && (!cfg.custom || usingLink())) session.cancel(false, snap.when);
+        else session.pulse(snap.stage, length, snap.when, cfg.ttl);
     }
     // Require a separate player strike of the mapped finisher, never just AA3.
-    if (hit && (!(env.weapons & (1u << 20)) || env.profession != 1 || id == 51645)) {
+    if (hit && ((cfg.custom && !usingLink()) || attackFor(id).length == session.chainLength) && (!(env.weapons & (1u << 20)) || env.profession != 1 || id == 51645)) {
         session.landed(hit);
     }
 }
